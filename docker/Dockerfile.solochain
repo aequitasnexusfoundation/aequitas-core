@@ -1,0 +1,25 @@
+# Dedicated HAO Solochain Node Container (Decoupled from Subsquid Indexer)
+# WARNING: Do NOT overwrite protocol/bin/solochain-node with a different genesis runtime
+# when upgrading pallets. Use forkless on-chain WASM upgrades (scripts/upgrade-qa-wasm.sh).
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /data
+
+COPY protocol/bin/solochain-node /usr/local/bin/solochain-node
+RUN chmod +x /usr/local/bin/solochain-node
+
+EXPOSE 9944
+
+VOLUME ["/data"]
+
+WORKDIR /data
+
+ENTRYPOINT ["/usr/local/bin/solochain-node", "--dev", "--base-path", "/data", "--rpc-port", "9944", "--rpc-cors", "all", "--rpc-external", "--unsafe-rpc-external", "--rpc-methods=unsafe", "--rpc-max-connections", "1000"]

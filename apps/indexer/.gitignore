@@ -1,0 +1,15 @@
+/node_modules
+/package-lock.json
+/lib
+/builds
+
+/**Versions.json
+/**Versions.jsonl
+
+# IDE files
+/.idea
+
+# Logs
+*.log
+processor.log
+graphql.log

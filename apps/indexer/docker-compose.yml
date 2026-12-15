@@ -1,0 +1,33 @@
+services:
+  # Subsquid Processor: Tails local node blocks & indexes into Supabase
+  processor:
+    build:
+      context: ../..
+      dockerfile: apps/indexer/Dockerfile
+    container_name: hao-subsquid-processor
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Connects to the host machine's local polkadot node
+      - RPC_ENDPOINT=http://host.docker.internal:9944
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["node", "lib/main.js"]
+
+  # Subsquid GraphQL API: Serves queries to Next.js on port 4350
+  graphql:
+    build:
+      context: ../..
+      dockerfile: apps/indexer/Dockerfile
+    container_name: hao-subsquid-graphql
+    restart: unless-stopped
+    ports:
+      - "4350:4350"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=development
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    command: ["npx", "squid-graphql-server"]

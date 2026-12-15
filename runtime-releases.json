@@ -1,0 +1,46 @@
+{
+  "foundation": "Aequitas Nexus Foundation",
+  "website": "https://aequitasnexus.foundation",
+  "explorer": "https://explorer.aequitasnexus.foundation",
+  "repository": "https://github.com/aequitasnexusfoundation/aequitas-core",
+  "license": "Apache-2.0",
+  "consensusEngine": "Aura (Slot-Based Block Authoring) + GRANDPA Finality",
+  "blockTimeSeconds": 6,
+  "releases": [
+    {
+      "version": "v1.0.0",
+      "specName": "solochain-template-runtime",
+      "specVersion": 104,
+      "implVersion": 1,
+      "compiler": "rustc (wasm32-unknown-unknown) reproducible build",
+      "publishedAt": "2026-12-15T00:00:00Z",
+      "wasmBlake2_256": "PENDING_SRTOOL_RELEASE_BUILD",
+      "verifiedPallets": [
+        {
+          "name": "HaoRegistry",
+          "crateName": "pallet-hao-registry",
+          "version": "1.0.0",
+          "purpose": "On-chain HOA registration, jurisdiction tags, and CC&R / Bylaws SHA-256 fingerprints."
+        },
+        {
+          "name": "HaoCredentials",
+          "crateName": "pallet-hao-credentials",
+          "version": "1.0.0",
+          "purpose": "Parcel standing registry and soulbound non-transferable governance role credentials."
+        },
+        {
+          "name": "HaoReferenda",
+          "crateName": "pallet-hao-referenda",
+          "version": "1.0.0",
+          "purpose": "7-track statutory governance rules, public weighted voting, secret ballot commitments, master-sub delegation, and tally certification."
+        },
+        {
+          "name": "HaoAuditRecords",
+          "crateName": "pallet-hao-audit-records",
+          "version": "1.0.0",
+          "purpose": "Immutable 32-byte SHA-256 document proof anchoring and superseding amendment lineage."
+        }
+      ]
+    }
+  ]
+}

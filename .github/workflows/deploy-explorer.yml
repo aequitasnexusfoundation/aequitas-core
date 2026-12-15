@@ -1,0 +1,93 @@
+name: Deploy Foundation Explorer to Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/explorer/**"
+      - "packages/sdk/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - "Dockerfile.explorer"
+      - ".github/workflows/deploy-explorer.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-explorer-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+  REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+  GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY || 'anf-registry' }}
+  IMAGE_NAME: anf-explorer
+  SERVICE_NAME: anf-explorer
+
+jobs:
+  deploy:
+    name: Build & Deploy Civic Explorer
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Authenticate to Foundation GCP via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Explorer Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.explorer
+          push: true
+          tags: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_CHAIN_RPC_WS=${{ vars.CHAIN_RPC_WS || 'wss://rpc.aequitasnexus.foundation' }}
+            NEXT_PUBLIC_CHAIN_RPC_FALLBACK_WS=${{ vars.CHAIN_RPC_FALLBACK_WS || 'wss://rpc.aequitasnexus.foundation' }}
+            NEXT_PUBLIC_CHAIN_NAME=Aequitas Nexus Civic Solochain
+            NEXT_PUBLIC_FOUNDATION_SITE_URL=https://aequitasnexus.foundation
+            NEXT_PUBLIC_APP_ENV=production
+            NEXT_PUBLIC_APP_VERSION=v1.0.${{ github.run_number }}-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.REGION }}
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          env_vars: |
+            NODE_ENV=production
+            NEXT_PUBLIC_APP_ENV=production
+            NEXT_PUBLIC_CHAIN_RPC_WS=${{ vars.CHAIN_RPC_WS || 'wss://rpc.aequitasnexus.foundation' }}
+            NEXT_PUBLIC_CHAIN_RPC_FALLBACK_WS=${{ vars.CHAIN_RPC_FALLBACK_WS || 'wss://rpc.aequitasnexus.foundation' }}
+            NEXT_PUBLIC_CHAIN_NAME=Aequitas Nexus Civic Solochain
+            NEXT_PUBLIC_FOUNDATION_SITE_URL=https://aequitasnexus.foundation
+            INDEXER_GRAPHQL_URL=${{ vars.INDEXER_GRAPHQL_URL || 'https://graphql.aequitasnexus.foundation/graphql' }}
+          secrets: |
+            POLKADOT_RPC_URL=anf-polkadot-rpc-url:latest
+            INDEXER_SECRET=anf-indexer-secret:latest
+          flags: |
+            --service-account=anf-explorer-runner@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=10
+            --cpu=1
+            --memory=512Mi
+            --timeout=60s

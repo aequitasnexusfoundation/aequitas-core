@@ -1,0 +1,65 @@
+# ==============================================================================
+# Multi-Stage Dockerfile for Aequitas Nexus Civic Blockchain Explorer
+# Target: GCP Cloud Run (Standalone Next.js App Router Output)
+# ==============================================================================
+
+# Stage 1: Install workspace dependencies and build @hao-gov/explorer
+FROM node:20-bookworm-slim AS builder
+
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
+
+# Build-time public environment variables baked into Next.js client bundle
+ARG NEXT_PUBLIC_CHAIN_RPC_WS="wss://ledger.aequitasnexus.com"
+ARG NEXT_PUBLIC_CHAIN_RPC_FALLBACK_WS="wss://rpc.aequitasnexus.foundation"
+ARG NEXT_PUBLIC_CHAIN_NAME="Aequitas Nexus Civic Solochain"
+ARG NEXT_PUBLIC_FOUNDATION_SITE_URL="https://aequitasnexus.foundation"
+ARG NEXT_PUBLIC_GITHUB_REPO_MANIFEST="https://raw.githubusercontent.com/aequitasnexusfoundation/aequitas-core/main/runtime-releases.json"
+ARG NEXT_PUBLIC_COMMERCIAL_APP_URL=""
+
+ENV NEXT_PUBLIC_CHAIN_RPC_WS=${NEXT_PUBLIC_CHAIN_RPC_WS}
+ENV NEXT_PUBLIC_CHAIN_RPC_FALLBACK_WS=${NEXT_PUBLIC_CHAIN_RPC_FALLBACK_WS}
+ENV NEXT_PUBLIC_CHAIN_NAME=${NEXT_PUBLIC_CHAIN_NAME}
+ENV NEXT_PUBLIC_FOUNDATION_SITE_URL=${NEXT_PUBLIC_FOUNDATION_SITE_URL}
+ENV NEXT_PUBLIC_GITHUB_REPO_MANIFEST=${NEXT_PUBLIC_GITHUB_REPO_MANIFEST}
+ENV NEXT_PUBLIC_COMMERCIAL_APP_URL=${NEXT_PUBLIC_COMMERCIAL_APP_URL}
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Copy workspace manifests
+COPY pnpm-lock.yaml package.json pnpm-workspace.yaml turbo.json ./
+COPY packages/sdk/package.json ./packages/sdk/package.json
+COPY apps/explorer/package.json ./apps/explorer/package.json
+
+# Install dependencies for @hao-gov/explorer and its workspace dependencies
+RUN pnpm --filter @hao-gov/explorer... install --frozen-lockfile --ignore-scripts
+
+# Copy source code for shared packages and explorer app
+COPY packages/sdk ./packages/sdk
+COPY apps/explorer ./apps/explorer
+
+# Build Next.js standalone bundle
+RUN pnpm --filter @hao-gov/explorer build
+
+# Stage 2: Minimal Non-Root Production Runner for GCP Cloud Run
+FROM node:20-bookworm-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=8080
+ENV HOSTNAME="0.0.0.0"
+
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 --gid nodejs nextjs
+
+# Copy standalone server output and static assets
+COPY --from=builder --chown=nextjs:nodejs /app/apps/explorer/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/explorer/.next/static ./apps/explorer/.next/static
+
+USER nextjs
+
+EXPOSE 8080
+
+CMD ["node", "apps/explorer/server.js"]

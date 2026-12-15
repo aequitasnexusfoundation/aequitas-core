@@ -1,0 +1,12 @@
+project_id              = "YOUR_FOUNDATION_PROD_GCP_PROJECT_ID"
+environment             = "prod"
+region                  = "us-east1"
+zone                    = "us-east1-b"
+vm_name                 = "anf-prod-node"
+machine_type            = "e2-medium"
+boot_disk_size_gb       = 30
+chain_disk_size_gb      = 50
+chain_disk_type         = "pd-balanced"
+snapshot_retention_days = 30
+artifact_repo_id        = "anf-registry"
+rpc_domain              = "rpc.aequitasnexus.foundation"

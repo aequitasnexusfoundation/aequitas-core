@@ -1,0 +1,40 @@
+# Dedicated Subsquid Indexer + GraphQL Container (Decoupled from Solochain Node)
+# Allows zero-downtime indexer upgrades without restarting the Substrate blockchain node.
+
+FROM node:20-bookworm-slim AS builder
+
+WORKDIR /build
+
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
+
+COPY pnpm-lock.yaml package.json pnpm-workspace.yaml turbo.json ./
+COPY apps/indexer apps/indexer
+
+RUN pnpm --filter @dao4hoa/indexer install --frozen-lockfile
+RUN pnpm --filter @dao4hoa/indexer build
+
+FROM node:20-bookworm-slim AS runner
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    supervisor \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /app/docker /app/apps/indexer /var/log /var/run
+
+COPY --from=builder /build/apps/indexer /app/apps/indexer
+COPY --from=builder /build/node_modules /app/node_modules
+
+COPY docker/supervisord.indexer.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/start-processor.sh /app/docker/start-processor.sh
+COPY docker/start-graphql.sh /app/docker/start-graphql.sh
+RUN chmod +x /app/docker/start-processor.sh /app/docker/start-graphql.sh
+
+EXPOSE 4350
+
+WORKDIR /app/apps/indexer
+
+ENTRYPOINT ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

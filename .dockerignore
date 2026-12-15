@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+**/node_modules
+.next
+**/.next
+.turbo
+**/.turbo
+dist
+**/dist
+protocol/target
+.env
+.env.*
+docker/.env.*
+*.log
+*.tsbuildinfo

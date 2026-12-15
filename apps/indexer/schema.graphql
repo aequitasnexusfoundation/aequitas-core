@@ -1,0 +1,197 @@
+type Association @entity {
+  "HAO / Association ID"
+  id: ID!
+  haoId: Int! @index
+  name: String! @index
+  jurisdiction: String!
+  bylawsHash: String!
+  ccrHash: String!
+  totalParcels: Int!
+  creator: String! @index
+  createdAtBlock: Int! @index
+  createdAtTimestamp: DateTime! @index
+  documents: [Document!] @derivedFrom(field: "association")
+  referenda: [Referendum!] @derivedFrom(field: "association")
+  parcels: [Parcel!] @derivedFrom(field: "association")
+  credentials: [Credential!] @derivedFrom(field: "association")
+  stateChanges: [StateChangeEvent!] @derivedFrom(field: "association")
+}
+
+type Document @entity {
+  id: ID!
+  association: Association!
+  docType: String! @index
+  contentHash: String! @index
+  storageUri: String
+  uploadedBy: String! @index
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type Parcel @entity {
+  "Format: haoId-parcelId"
+  id: ID!
+  parcelId: BigInt! @index
+  haoId: Int! @index
+  association: Association!
+  registeredBy: String! @index
+  votingWeight: Int! @index
+  status: String! @index
+  createdAtBlock: Int! @index
+  createdAtTimestamp: DateTime! @index
+  updatedAtBlock: Int! @index
+  updatedAtTimestamp: DateTime! @index
+  history: [ParcelStateChange!] @derivedFrom(field: "parcel")
+}
+
+type ParcelStateChange @entity {
+  id: ID!
+  parcel: Parcel!
+  changeType: String! @index
+  previousValue: String
+  newValue: String
+  caller: String! @index
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type Credential @entity {
+  "Format: haoId-credentialId"
+  id: ID!
+  credentialId: BigInt! @index
+  haoId: Int! @index
+  association: Association!
+  parcel: Parcel
+  holder: String! @index
+  role: String! @index
+  votingWeight: Int! @index
+  status: String! @index
+  issuedBy: String! @index
+  revokedBy: String
+  expiresAt: BigInt
+  createdAtBlock: Int! @index
+  createdAtTimestamp: DateTime! @index
+  revokedAtBlock: Int
+  revokedAtTimestamp: DateTime
+}
+
+type TrackConfig @entity {
+  "Format: haoId-trackId"
+  id: ID!
+  haoId: Int! @index
+  trackId: Int! @index
+  name: String! @index
+  minQuorumPpm: Int! @index
+  minApprovalPpm: Int! @index
+  votingPeriodBlocks: Int! @index
+  privacyMode: String! @index
+  updatedAtBlock: Int! @index
+  updatedAtTimestamp: DateTime! @index
+}
+
+type Referendum @entity {
+  "Format: haoId-referendumId"
+  id: ID!
+  referendumId: Int! @index
+  haoId: Int! @index
+  association: Association!
+  trackId: Int! @index
+  title: String! @index
+  status: String! @index
+  submitter: String! @index
+  createdAtBlock: Int! @index
+  createdAtTimestamp: DateTime! @index
+  votingEndsAt: BigInt! @index
+  ayesTally: BigInt!
+  naysTally: BigInt!
+  abstainTally: BigInt!
+  totalVotes: Int!
+  passed: Boolean
+  certifiedAtBlock: Int
+  certifiedAtTimestamp: DateTime
+  votes: [VoteRecord!] @derivedFrom(field: "referendum")
+  secretBallots: [SecretBallotRecord!] @derivedFrom(field: "referendum")
+  delegateInstructions: [DelegateInstructionRecord!] @derivedFrom(field: "referendum")
+  delegateBallots: [DelegateBallotRecord!] @derivedFrom(field: "referendum")
+}
+
+type DelegateInstructionRecord @entity {
+  "Format: masterReferendumId-subHaoId"
+  id: ID!
+  masterReferendumId: Int! @index
+  subHaoId: Int! @index
+  referendum: Referendum
+  manifestHash: String! @index
+  turnoutCount: Int!
+  totalEligible: Int!
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type DelegateBallotRecord @entity {
+  "Format: masterReferendumId-subHaoId"
+  id: ID!
+  masterReferendumId: Int! @index
+  subHaoId: Int! @index
+  referendum: Referendum
+  representative: String! @index
+  delegateBallotHash: String! @index
+  votingWeight: BigInt!
+  isCompliant: Boolean! @index
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type VoteRecord @entity {
+  id: ID!
+  referendum: Referendum!
+  voter: String! @index
+  vote: Boolean! @index
+  weight: BigInt!
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type SecretBallotRecord @entity {
+  id: ID!
+  referendum: Referendum!
+  nullifier: String! @index
+  commitment: String! @index
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type AnchoredRecord @entity {
+  id: ID!
+  haoId: Int! @index
+  recordId: String! @index
+  documentHash: String! @index
+  category: String! @index
+  submitter: String! @index
+  supersededByRecordId: String
+  isSuperseded: Boolean! @index
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
+
+type StateChangeEvent @entity {
+  id: ID!
+  haoId: Int! @index
+  association: Association!
+  pallet: String! @index
+  eventName: String! @index
+  subjectType: String! @index
+  subjectId: String! @index
+  caller: String! @index
+  description: String!
+  detailsJson: String
+  extrinsicHash: String
+  blockNumber: Int! @index
+  timestamp: DateTime! @index
+}
