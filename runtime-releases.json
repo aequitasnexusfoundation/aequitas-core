@@ -12,7 +12,7 @@
       "specName": "solochain-template-runtime",
       "specVersion": 104,
       "implVersion": 1,
-      "compiler": "rustc (wasm32-unknown-unknown) reproducible build",
+      "compiler": "rustc 1.99.0 (wasm32-unknown-unknown) reproducible build",
       "publishedAt": "2026-12-15T00:00:00Z",
       "wasmBlake2_256": "PENDING_SRTOOL_RELEASE_BUILD",
       "verifiedPallets": [
