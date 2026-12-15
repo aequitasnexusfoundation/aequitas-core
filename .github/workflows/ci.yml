@@ -33,7 +33,7 @@ jobs:
 
   rust-protocol:
     name: Substrate Protocol Cargo Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'protocol')
     steps:
@@ -46,11 +46,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           targets: wasm32-unknown-unknown,wasm32v1-none
-          components: rust-src
+          components: rust-src,rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: protocol -> target
       - name: Check Substrate node, runtime, and HAO pallets
         env:
           SKIP_WASM_BUILD: "1"
+          CC: clang
+          CXX: clang++
+          CXXFLAGS: "-include cstdint"
         run: cargo check --manifest-path protocol/Cargo.toml
