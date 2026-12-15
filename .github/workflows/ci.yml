@@ -6,10 +6,15 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typescript:
     name: SDK, Indexer & Explorer Checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,14 +34,15 @@ jobs:
   rust-protocol:
     name: Substrate Protocol Cargo Check
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'protocol')
     steps:
       - uses: actions/checkout@v4
-      - name: Install Substrate native build dependencies
+      - name: Ensure protobuf-compiler is available
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential clang libclang-dev protobuf-compiler cmake pkg-config libssl-dev
+          if ! command -v protoc >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler
+          fi
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           targets: wasm32-unknown-unknown,wasm32v1-none
