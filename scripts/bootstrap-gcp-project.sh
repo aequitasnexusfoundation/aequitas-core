@@ -32,13 +32,13 @@ TF_DIR="${REPO_ROOT}/infra/terraform"
 
 if [[ "${ENV_TARGET}" == "prod" ]]; then
   PROJECT_ID="${GCP_PROJECT_ID:-anf-ledger-prod}"
-  PROJECT_NAME="Aequitas Nexus Foundation Ledger (Prod)"
+  PROJECT_NAME="ANF Ledger Prod"
   RPC_URL="wss://rpc.aequitasnexus.foundation"
   EXAMPLE_TFVARS="envs/prod.tfvars.example"
   TARGET_TFVARS="envs/prod.tfvars"
 else
   PROJECT_ID="${GCP_PROJECT_ID:-anf-ledger-qa}"
-  PROJECT_NAME="Aequitas Nexus Foundation Ledger (QA)"
+  PROJECT_NAME="ANF Ledger QA"
   RPC_URL="wss://rpc-qa.aequitasnexus.foundation"
   EXAMPLE_TFVARS="envs/qa.tfvars.example"
   TARGET_TFVARS="envs/qa.tfvars"
