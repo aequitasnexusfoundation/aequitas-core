@@ -8,11 +8,11 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+  id-token: write # Required for npm Trusted Publishing (OIDC) & provenance
 
 jobs:
   publish:
-    name: Build & Publish Public SDK
+    name: Build & Publish Public SDK (Trusted Publishing)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,13 +21,15 @@ jobs:
           version: 9.12.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
           cache: pnpm
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @aequitas-foundation/sdk typecheck
       - run: pnpm --filter @aequitas-foundation/sdk build
-      - name: Publish @aequitas-foundation/sdk
-        run: pnpm --filter @aequitas-foundation/sdk publish --provenance --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Pack SDK tarball (applies pnpm publishConfig rewrites)
+        run: pnpm --dir packages/sdk pack --pack-destination /tmp
+      - name: Publish @aequitas-foundation/sdk via OIDC Trusted Publishing
+        run: npm publish /tmp/aequitas-foundation-sdk-*.tgz --provenance --access public
