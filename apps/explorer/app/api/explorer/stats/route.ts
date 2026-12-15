@@ -4,7 +4,7 @@ import {
   checkRateLimit,
   clampPagination,
 } from '@/lib/indexer/explorerGraphql';
-import { getCurrentChainBlockNumber } from '@aequitas-foundation/sdk';
+import { getCurrentChainBlockNumber } from '@aequitas-nexus-foundation/sdk';
 
 export async function GET(request: Request) {
   const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';

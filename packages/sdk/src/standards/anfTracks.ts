@@ -1,6 +1,6 @@
 /**
  * Aequitas Nexus Foundation (ANF) Canonical Statutory Registry Tracks (#1–#7)
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/standards/anfTracks.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/standards/anfTracks.ts`)
  *
  * Defines the neutral, public evidentiary standard used by the Aequitas Nexus
  * Civic Blockchain Explorer, legal/DBPR auditors, and any compliant HOA client.

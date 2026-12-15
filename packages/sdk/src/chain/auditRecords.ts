@@ -1,6 +1,6 @@
 /**
  * HAO Governance Protocol - On-Chain Audit Records & Proof Anchoring Client
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/chain/auditRecords.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/chain/auditRecords.ts`)
  *
  * Implements immutable on-chain proof anchoring on Substrate via the `haoAuditRecords` pallet,
  * anchoring 32-byte SHA-256 document payloads and referendum preimages to the ledger.

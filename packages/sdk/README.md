@@ -1,4 +1,4 @@
-# `@aequitas-foundation/sdk`
+# `@aequitas-nexus-foundation/sdk`
 
 Official open-source TypeScript SDK for the **Aequitas Nexus Foundation** Civic Governance Solochain (`aequitas-core`).
 
@@ -13,9 +13,9 @@ Official open-source TypeScript SDK for the **Aequitas Nexus Foundation** Civic 
 ## Installation
 
 ```bash
-pnpm add @aequitas-foundation/sdk
+pnpm add @aequitas-nexus-foundation/sdk
 # or
-npm install @aequitas-foundation/sdk
+npm install @aequitas-nexus-foundation/sdk
 ```
 
 ## License

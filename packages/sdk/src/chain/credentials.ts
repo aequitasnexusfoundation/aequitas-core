@@ -1,6 +1,6 @@
 /**
  * HAO Governance Protocol - Soulbound Credentials Chain Client
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/chain/credentials.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/chain/credentials.ts`)
  *
  * Dispatches and queries soulbound property & governance credentials on the
  * Polkadot Substrate runtime, binding real-world parcels to SS58 AccountIds.

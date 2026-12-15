@@ -11,7 +11,7 @@ import {
   formatShieldedReferendumTitle,
   isPublicTransparencyOptIn,
 } from '@/lib/privacy/charterAnonymizer';
-import { getReferendumOnChain } from '@aequitas-foundation/sdk';
+import { getReferendumOnChain } from '@aequitas-nexus-foundation/sdk';
 
 const RPC_URL =
   process.env.POLKADOT_RPC_URL ||

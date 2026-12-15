@@ -5,7 +5,7 @@ import {
   normalize32ByteHex,
   verifyDocumentHashInIndexer,
 } from '@/lib/indexer/explorerGraphql';
-import { getAuditRecordOnChain } from '@aequitas-foundation/sdk';
+import { getAuditRecordOnChain } from '@aequitas-nexus-foundation/sdk';
 
 const RPC_URL =
   process.env.POLKADOT_RPC_URL ||

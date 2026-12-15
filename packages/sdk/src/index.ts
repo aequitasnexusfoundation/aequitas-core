@@ -1,6 +1,6 @@
 /**
  * Aequitas Nexus Foundation Protocol - TypeScript SDK Entry Point
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/index.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/index.ts`)
  *
  * Open-source (Apache-2.0) protocol client for interacting with the Aequitas Nexus
  * Civic Solochain pallets, WebCrypto verification primitives, Substrate signature

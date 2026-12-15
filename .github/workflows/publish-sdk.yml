@@ -1,4 +1,4 @@
-name: Publish @aequitas-foundation/sdk to npm
+name: Publish @aequitas-nexus-foundation/sdk to npm
 
 on:
   push:
@@ -27,9 +27,9 @@ jobs:
       - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
         run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @aequitas-foundation/sdk typecheck
-      - run: pnpm --filter @aequitas-foundation/sdk build
+      - run: pnpm --filter @aequitas-nexus-foundation/sdk typecheck
+      - run: pnpm --filter @aequitas-nexus-foundation/sdk build
       - name: Pack SDK tarball (applies pnpm publishConfig rewrites)
         run: pnpm --dir packages/sdk pack --pack-destination /tmp
-      - name: Publish @aequitas-foundation/sdk via OIDC Trusted Publishing
-        run: npm publish /tmp/aequitas-foundation-sdk-*.tgz --provenance --access public
+      - name: Publish @aequitas-nexus-foundation/sdk via OIDC Trusted Publishing
+        run: npm publish /tmp/aequitas-nexus-foundation-sdk-*.tgz --provenance --access public

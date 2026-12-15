@@ -8,7 +8,7 @@
  * or sensitive proposal titles to web crawlers and bulk scrapers.
  */
 
-import { computeSha256Hex } from '@aequitas-foundation/sdk';
+import { computeSha256Hex } from '@aequitas-nexus-foundation/sdk';
 
 /**
  * Normalizes a community legal name or referendum proposal title for deterministic hashing:

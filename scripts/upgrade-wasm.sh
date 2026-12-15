@@ -34,7 +34,7 @@ echo "[2/4] Compiling release runtime WASM (solochain-template-runtime)..."
 cargo build --manifest-path protocol/Cargo.toml --release -p solochain-template-runtime
 
 echo "[3/4] Submitting forkless setCode upgrade to ${RPC_URL}..."
-pnpm --filter @aequitas-foundation/sdk exec tsx ../../protocol/scripts/upgrade-runtime-wasm.ts \
+pnpm --filter @aequitas-nexus-foundation/sdk exec tsx ../../protocol/scripts/upgrade-runtime-wasm.ts \
   --release \
   --rpc="${RPC_URL}"
 

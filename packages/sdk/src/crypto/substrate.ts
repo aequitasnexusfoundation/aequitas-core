@@ -1,6 +1,6 @@
 /**
  * Aequitas Nexus Foundation Protocol SDK - Pure Substrate Crypto Utilities
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/crypto/substrate.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/crypto/substrate.ts`)
  *
  * Stateless, protocol-level Substrate/Polkadot sr25519 keypair generation
  * and Sign-In With Substrate (SIWS) signature verification.

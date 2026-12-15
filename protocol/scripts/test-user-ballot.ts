@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { castSecretBallotOnChain } from '@aequitas-foundation/sdk';
+import { castSecretBallotOnChain } from '@aequitas-nexus-foundation/sdk';
 
 async function main() {
   const nullifier = '0x4d1cb150393310089327726c3562b51b872a7318a8248a8b68718f55f39ed34a';

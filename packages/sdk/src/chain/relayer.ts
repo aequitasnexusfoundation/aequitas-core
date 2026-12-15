@@ -1,6 +1,6 @@
 /**
  * HAO Governance Protocol - Gas Relayer & Transaction Sponsorship Engine
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/chain/relayer.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/chain/relayer.ts`)
  *
  * Implements gas-sponsorship, meta-transaction dispatch, and secure
  * custodial signing for frictionless Web2 homeowner governance actions.

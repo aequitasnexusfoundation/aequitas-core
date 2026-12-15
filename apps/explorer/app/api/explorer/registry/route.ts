@@ -17,7 +17,7 @@ import {
   queryHaoFromChain,
   queryNextHaoId,
   queryAllTrackConfigsFromChain,
-} from '@aequitas-foundation/sdk';
+} from '@aequitas-nexus-foundation/sdk';
 
 const RPC_URL =
   process.env.POLKADOT_RPC_URL ||

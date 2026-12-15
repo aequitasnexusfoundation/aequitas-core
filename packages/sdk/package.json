@@ -1,5 +1,5 @@
 {
-  "name": "@aequitas-foundation/sdk",
+  "name": "@aequitas-nexus-foundation/sdk",
   "version": "1.0.0",
   "license": "Apache-2.0",
   "description": "Aequitas Nexus Foundation TypeScript SDK for Substrate civic governance pallets, WebCrypto verification, and ANF statutory tracks",

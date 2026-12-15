@@ -12,7 +12,7 @@ Provides immutable, zero-PII cryptographic proof anchoring, secret-ballot receip
 | Civic Blockchain Explorer | `https://explorer.aequitasnexus.foundation` |
 | Public Substrate RPC (WSS) | `wss://rpc.aequitasnexus.foundation` |
 | Subsquid GraphQL Indexer | `https://graphql.aequitasnexus.foundation/graphql` |
-| Official TypeScript SDK | `@aequitas-foundation/sdk` |
+| Official TypeScript SDK | `@aequitas-nexus-foundation/sdk` |
 
 ## Repository Layout
 
@@ -31,7 +31,7 @@ aequitas-core/
 │   ├── indexer/         # Subsquid event processor & GraphQL API
 │   └── explorer/        # Zero-wallet Civic Audit Explorer (Next.js)
 ├── packages/
-│   └── sdk/             # Public `@aequitas-foundation/sdk` TypeScript client
+│   └── sdk/             # Public `@aequitas-nexus-foundation/sdk` TypeScript client
 ├── docker/              # Decoupled Dockerfiles (solochain, indexer, explorer)
 ├── infra/terraform/     # Foundation GCP infrastructure templates
 ├── docs/                # Protocol & Explorer specifications

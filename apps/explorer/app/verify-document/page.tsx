@@ -16,7 +16,7 @@ import {
   Building2,
   ExternalLink,
 } from 'lucide-react';
-import { computeSha256Hex } from '@aequitas-foundation/sdk';
+import { computeSha256Hex } from '@aequitas-nexus-foundation/sdk';
 import { CopyHashBadge } from '@/components/ui/CopyHashBadge';
 import {
   evaluateStatutoryNoticeClock,

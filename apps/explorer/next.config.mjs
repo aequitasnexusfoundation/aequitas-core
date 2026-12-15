@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@aequitas-foundation/sdk'],
+  transpilePackages: ['@aequitas-nexus-foundation/sdk'],
   serverExternalPackages: [
     '@polkadot/api',
     '@polkadot/keyring',

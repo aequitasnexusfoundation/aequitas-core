@@ -1,6 +1,6 @@
 /**
  * HAO Governance Protocol - Referenda Pallet SDK Implementation
- * Package: @aequitas-foundation/sdk (`packages/sdk/src/chain/referenda.ts`)
+ * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/chain/referenda.ts`)
  */
 
 import { ApiPromise } from '@polkadot/api';

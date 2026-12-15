@@ -15,8 +15,8 @@
     "dev": "turbo dev",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",
-    "sdk:build": "pnpm --filter @aequitas-foundation/sdk build",
-    "sdk:typecheck": "pnpm --filter @aequitas-foundation/sdk typecheck",
+    "sdk:build": "pnpm --filter @aequitas-nexus-foundation/sdk build",
+    "sdk:typecheck": "pnpm --filter @aequitas-nexus-foundation/sdk typecheck",
     "sdk:pack": "pnpm --dir packages/sdk pack",
     "explorer:dev": "pnpm --filter @hao-gov/explorer dev",
     "explorer:build": "pnpm --filter @hao-gov/explorer build",
@@ -29,7 +29,7 @@
     "node": "bash protocol/scripts/start-node.sh",
     "node:clean": "bash protocol/scripts/start-node.sh --clean",
     "node:build": "bash protocol/scripts/build-node.sh",
-    "seed:chain": "pnpm --filter @aequitas-foundation/sdk exec tsx ../../protocol/scripts/seed-chain-state.ts",
+    "seed:chain": "pnpm --filter @aequitas-nexus-foundation/sdk exec tsx ../../protocol/scripts/seed-chain-state.ts",
     "wasm:upgrade": "bash scripts/upgrade-wasm.sh"
   },
   "devDependencies": {
