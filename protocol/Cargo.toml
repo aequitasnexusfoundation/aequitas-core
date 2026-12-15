@@ -1,8 +1,8 @@
 [workspace.package]
-license = "MIT-0"
-authors = ["DAO4HOA Team"]
-homepage = "https://github.com/dao4hoa"
-repository = "https://github.com/dao4hoa"
+license = "Apache-2.0"
+authors = ["Aequitas Nexus Foundation"]
+homepage = "https://aequitasnexus.foundation"
+repository = "https://github.com/aequitasnexusfoundation/aequitas-core"
 edition = "2021"
 
 [workspace]

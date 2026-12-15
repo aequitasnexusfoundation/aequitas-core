@@ -29,6 +29,7 @@ jobs:
   deploy:
     name: Build & Deploy Civic Explorer
     runs-on: ubuntu-latest
+    if: vars.GCP_PROJECT_ID != '' && vars.GCP_PROJECT_NUMBER != ''
     environment: production
     permissions:
       contents: read

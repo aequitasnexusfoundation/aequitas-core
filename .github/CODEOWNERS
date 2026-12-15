@@ -1,6 +1,6 @@
 # Require Foundation maintainer review for consensus runtime, releases, and infrastructure
-/protocol/              @aequitasnexusfoundation/protocol-maintainers
-/runtime-releases.json  @aequitasnexusfoundation/protocol-maintainers
-/infra/                 @aequitasnexusfoundation/infra-maintainers
-/docker/                @aequitasnexusfoundation/infra-maintainers
-/.github/               @aequitasnexusfoundation/protocol-maintainers
+/protocol/              @aequitasnexusfoundation @barney564015
+/runtime-releases.json  @aequitasnexusfoundation @barney564015
+/infra/                 @aequitasnexusfoundation @barney564015
+/docker/                @aequitasnexusfoundation @barney564015
+/.github/               @aequitasnexusfoundation @barney564015
