@@ -1,28 +1,56 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: anf-postgres
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-anf_ledger}
+      - POSTGRES_USER=${POSTGRES_USER:-anf_indexer}
+    # Strictly internal to Docker bridge network — never exposed on host interfaces
+    volumes:
+      - /var/lib/hao-chain/postgres:/var/lib/postgresql/data
+      - ./init-squid-schema.sql:/docker-entrypoint-initdb.d/01-init-squid.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-anf_indexer} -d ${POSTGRES_DB:-anf_ledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - anf-net
+
   solochain-node:
     image: ${ARTIFACT_REGISTRY_PREFIX}/anf-solochain-node:${TAG:-v1.0.0}
-    container_name: anf-prod-solochain
+    container_name: anf-solochain
     restart: unless-stopped
     ports:
+      # Localhost only — Nginx reverse proxy terminates TLS for rpc*.aequitasnexus.foundation
       - "127.0.0.1:9944:9944"
     volumes:
-      - /var/lib/hao-chain:/data
+      # Dedicated host-mounted GCP Persistent Disk (/var/lib/hao-chain/chain)
+      - /var/lib/hao-chain/chain:/data
     networks:
       - anf-net
 
   subsquid-indexer:
     image: ${ARTIFACT_REGISTRY_PREFIX}/anf-subsquid-indexer:${TAG:-v1.0.0}
-    container_name: anf-prod-indexer
+    container_name: anf-indexer
     restart: unless-stopped
     depends_on:
-      - solochain-node
+      postgres:
+        condition: service_healthy
+      solochain-node:
+        condition: service_started
     env_file:
       - .env.prod
     environment:
       - NODE_ENV=production
+      - DB_SCHEMA=squid
       - RPC_ENDPOINT=http://solochain-node:9944
       - GQL_PORT=4350
     ports:
+      # Localhost only — Nginx reverse proxy enforces TLS + X-Indexer-Secret on graphql*.aequitasnexus.foundation
       - "127.0.0.1:4350:4350"
     networks:
       - anf-net

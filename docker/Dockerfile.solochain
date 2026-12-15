@@ -1,6 +1,6 @@
-# Dedicated HAO Solochain Node Container (Decoupled from Subsquid Indexer)
+# Dedicated Aequitas Nexus Foundation Solochain Node Container (Decoupled from Indexer & Postgres)
 # WARNING: Do NOT overwrite protocol/bin/solochain-node with a different genesis runtime
-# when upgrading pallets. Use forkless on-chain WASM upgrades (scripts/upgrade-qa-wasm.sh).
+# when upgrading pallets. Use forkless on-chain WASM upgrades (scripts/upgrade-wasm.sh).
 
 FROM ubuntu:24.04
 

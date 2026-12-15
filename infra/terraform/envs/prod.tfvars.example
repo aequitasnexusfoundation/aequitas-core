@@ -1,5 +1,6 @@
-project_id              = "YOUR_FOUNDATION_PROD_GCP_PROJECT_ID"
+project_id              = "anf-ledger-prod"
 environment             = "prod"
+github_repository       = "aequitasnexusfoundation/aequitas-core"
 region                  = "us-east1"
 zone                    = "us-east1-b"
 vm_name                 = "anf-prod-node"
@@ -10,3 +11,4 @@ chain_disk_type         = "pd-balanced"
 snapshot_retention_days = 30
 artifact_repo_id        = "anf-registry"
 rpc_domain              = "rpc.aequitasnexus.foundation"
+graphql_domain          = "graphql.aequitasnexus.foundation"

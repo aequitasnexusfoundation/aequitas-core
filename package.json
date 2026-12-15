@@ -30,7 +30,13 @@
     "node:clean": "bash protocol/scripts/start-node.sh --clean",
     "node:build": "bash protocol/scripts/build-node.sh",
     "seed:chain": "pnpm --filter @aequitas-nexus-foundation/sdk exec tsx ../../protocol/scripts/seed-chain-state.ts",
-    "wasm:upgrade": "bash scripts/upgrade-wasm.sh"
+    "wasm:upgrade": "bash scripts/upgrade-wasm.sh",
+    "gcp:bootstrap:qa": "bash scripts/bootstrap-gcp-project.sh qa",
+    "gcp:bootstrap:prod": "bash scripts/bootstrap-gcp-project.sh prod",
+    "gcp:build:qa": "bash scripts/build-stack-images.sh qa",
+    "gcp:build:prod": "bash scripts/build-stack-images.sh prod",
+    "gcp:deploy:qa": "bash scripts/deploy-stack.sh qa",
+    "gcp:deploy:prod": "bash scripts/deploy-stack.sh prod"
   },
   "devDependencies": {
     "prettier": "^3.3.3",

@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "GCP Project ID (e.g., anf-ledger-qa or anf-ledger-prod)"
+  description = "Foundation GCP Project ID (e.g., anf-ledger-qa or anf-ledger-prod)"
   type        = string
 }
 
@@ -10,6 +10,12 @@ variable "environment" {
     condition     = contains(["qa", "prod"], var.environment)
     error_message = "environment must be either 'qa' or 'prod'."
   }
+}
+
+variable "github_repository" {
+  description = "GitHub repository allowed to exchange OIDC tokens via Workload Identity Federation"
+  type        = string
+  default     = "aequitasnexusfoundation/aequitas-core"
 }
 
 variable "region" {
@@ -30,7 +36,7 @@ variable "vm_name" {
 }
 
 variable "machine_type" {
-  description = "Baseline GCE machine type (keep cost minimal)"
+  description = "Baseline GCE machine type (runs solochain-node + Postgres 16 + Subsquid indexer)"
   type        = string
   default     = "e2-medium"
 }
@@ -42,19 +48,19 @@ variable "boot_disk_size_gb" {
 }
 
 variable "chain_disk_size_gb" {
-  description = "Dedicated persistent data disk size in GB for /var/lib/hao-chain"
+  description = "Dedicated persistent data disk size in GB for /var/lib/hao-chain (chain state + Postgres 16)"
   type        = number
-  default     = 20
+  default     = 50
 }
 
 variable "chain_disk_type" {
-  description = "Persistent disk type (pd-standard ~$0.04/GB/mo or pd-balanced ~$0.10/GB/mo)"
+  description = "Persistent disk type (pd-standard or pd-balanced)"
   type        = string
-  default     = "pd-standard"
+  default     = "pd-balanced"
 }
 
 variable "snapshot_retention_days" {
-  description = "Days to retain automated daily GCP snapshots of the chain data disk"
+  description = "Days to retain automated daily GCP snapshots of the chain/Postgres data disk"
   type        = number
   default     = 30
 }
@@ -66,6 +72,11 @@ variable "artifact_repo_id" {
 }
 
 variable "rpc_domain" {
-  description = "Public HTTPS/WSS domain served by Nginx on this VM"
+  description = "Public WSS/HTTPS domain for Substrate RPC (e.g., rpc.aequitasnexus.foundation)"
+  type        = string
+}
+
+variable "graphql_domain" {
+  description = "Public HTTPS domain for Subsquid GraphQL (e.g., graphql.aequitasnexus.foundation)"
   type        = string
 }
