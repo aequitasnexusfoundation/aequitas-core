@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "license": "Apache-2.0",
-  "description": "Aequitas Nexus Foundation — Civic Governance Substrate Solochain, Subsquid Indexer, Audit Explorer, and Public SDK",
+  "description": "Aequitas Nexus Foundation \u2014 Civic Governance Substrate Solochain, Subsquid Indexer, Audit Explorer, and Public SDK",
   "homepage": "https://aequitasnexus.foundation",
   "repository": {
     "type": "git",
@@ -36,7 +36,17 @@
     "gcp:build:qa": "bash scripts/build-stack-images.sh qa",
     "gcp:build:prod": "bash scripts/build-stack-images.sh prod",
     "gcp:deploy:qa": "bash scripts/deploy-stack.sh qa",
-    "gcp:deploy:prod": "bash scripts/deploy-stack.sh prod"
+    "gcp:deploy:prod": "bash scripts/deploy-stack.sh prod",
+    "gcp:qa:status": "bash scripts/manage-stack.sh qa status",
+    "gcp:qa:start": "bash scripts/manage-stack.sh qa start",
+    "gcp:qa:stop": "bash scripts/manage-stack.sh qa stop",
+    "gcp:qa:restart": "bash scripts/manage-stack.sh qa restart",
+    "gcp:qa:logs": "bash scripts/manage-stack.sh qa logs",
+    "gcp:prod:status": "bash scripts/manage-stack.sh prod status",
+    "gcp:prod:start": "bash scripts/manage-stack.sh prod start",
+    "gcp:prod:stop": "bash scripts/manage-stack.sh prod stop",
+    "gcp:prod:restart": "bash scripts/manage-stack.sh prod restart",
+    "gcp:prod:logs": "bash scripts/manage-stack.sh prod logs"
   },
   "devDependencies": {
     "prettier": "^3.3.3",
