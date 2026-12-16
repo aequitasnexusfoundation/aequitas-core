@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'exec /usr/local/bin/solochain-node ${SOLOCHAIN_ARGS:---chain /chainspecs/anf-mainnet-raw.json --validator --force-authoring --base-path /data --rpc-port 9944 --rpc-cors all --rpc-external --rpc-methods=safe --rpc-max-connections 1000}'
+      - 'exec /usr/local/bin/solochain-node ${SOLOCHAIN_ARGS:---chain /chainspecs/anf-mainnet-raw.json --validator --force-authoring --base-path /data --rpc-port 9944 --rpc-cors all --unsafe-rpc-external --rpc-methods=safe --rpc-max-connections 1000}'
     ports:
       # Localhost only — Nginx reverse proxy terminates TLS for rpc*.aequitasnexus.foundation
       - "127.0.0.1:9944:9944"
