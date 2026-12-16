@@ -1,6 +1,6 @@
-# Dedicated Aequitas Nexus Foundation Solochain Node Container (Decoupled from Indexer & Postgres)
+# Dedicated Aequitas Nexus Foundation Solochain Node Container
 # WARNING: Do NOT overwrite protocol/bin/solochain-node with a different genesis runtime
-# when upgrading pallets. Use forkless on-chain WASM upgrades (scripts/upgrade-wasm.sh).
+# after mainnet launch. Use forkless on-chain WASM upgrades (scripts/upgrade-wasm.sh).
 
 FROM ubuntu:24.04
 
@@ -11,15 +11,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /data
+RUN mkdir -p /data /chainspecs
 
 COPY protocol/bin/solochain-node /usr/local/bin/solochain-node
+COPY protocol/chainspecs /chainspecs
 RUN chmod +x /usr/local/bin/solochain-node
 
-EXPOSE 9944
-
+EXPOSE 9944 30333
 VOLUME ["/data"]
-
 WORKDIR /data
 
-ENTRYPOINT ["/usr/local/bin/solochain-node", "--dev", "--base-path", "/data", "--rpc-port", "9944", "--rpc-cors", "all", "--rpc-external", "--unsafe-rpc-external", "--rpc-methods=unsafe", "--rpc-max-connections", "1000"]
+ENTRYPOINT ["/usr/local/bin/solochain-node"]
