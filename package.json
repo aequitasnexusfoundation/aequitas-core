@@ -46,7 +46,8 @@
     "gcp:prod:start": "bash scripts/manage-stack.sh prod start",
     "gcp:prod:stop": "bash scripts/manage-stack.sh prod stop",
     "gcp:prod:restart": "bash scripts/manage-stack.sh prod restart",
-    "gcp:prod:logs": "bash scripts/manage-stack.sh prod logs"
+    "gcp:prod:logs": "bash scripts/manage-stack.sh prod logs",
+    "local-start": "bash scripts/local-start.sh"
   },
   "devDependencies": {
     "prettier": "^3.3.3",
