@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Aequitas Nexus Foundation — Local Dev Stack Starter (Solochain + Indexer + GQL)
+# Aequitas Nexus Foundation — Local Dev Stack Starter
+# Starts: Solochain Node (:9944) + Subsquid Processor + GraphQL (:4350) + Civic Explorer (:3001)
 # Usage: pnpm local-start [start-node args, e.g. --clean]
 # ==============================================================================
 
@@ -25,10 +26,16 @@ echo -e "${BOLD}${CYAN}=========================================================
 NODE_PID=""
 PROCESSOR_PID=""
 GQL_PID=""
+EXPLORER_PID=""
 
 cleanup() {
     trap - SIGINT SIGTERM EXIT
     echo -e "\n${BOLD}${YELLOW}Stopping local Foundation dev stack...${NC}"
+
+    if [ -n "$EXPLORER_PID" ]; then
+        pkill -P "$EXPLORER_PID" 2>/dev/null || true
+        kill -TERM "$EXPLORER_PID" 2>/dev/null || true
+    fi
 
     if [ -n "$GQL_PID" ]; then
         pkill -P "$GQL_PID" 2>/dev/null || true
@@ -47,8 +54,9 @@ cleanup() {
     kill $(jobs -p) 2>/dev/null || true
     pkill -P $$ 2>/dev/null || true
 
-    fuser -k 9944/tcp 2>/dev/null || true
+    fuser -k 3001/tcp 2>/dev/null || true
     fuser -k 4350/tcp 2>/dev/null || true
+    fuser -k 9944/tcp 2>/dev/null || true
 
     echo -e "${BOLD}${GREEN}All local Foundation dev processes stopped cleanly.${NC}"
     exit 0
@@ -74,6 +82,7 @@ check_port() {
 
 check_port 9944 "Solochain Node"
 check_port 4350 "Subsquid GraphQL"
+check_port 3001 "Civic Explorer"
 
 # 2. Ensure indexer is built
 if [ ! -f "$DIR/apps/indexer/lib/main.js" ]; then
@@ -82,7 +91,7 @@ if [ ! -f "$DIR/apps/indexer/lib/main.js" ]; then
 fi
 
 # 3. Start Solochain Node
-echo -e "\n${BOLD}${PURPLE}[1/3] Starting Substrate Solochain Node...${NC}"
+echo -e "\n${BOLD}${PURPLE}[1/4] Starting Substrate Solochain Node...${NC}"
 bash "$DIR/protocol/scripts/start-node.sh" "$@" &
 NODE_PID=$!
 
@@ -107,13 +116,13 @@ fi
 echo -e "${GREEN}   ✓ Solochain node healthy (PID: $NODE_PID)${NC}"
 
 # 4. Start Subsquid Processor
-echo -e "\n${BOLD}${PURPLE}[2/3] Starting Subsquid Processor...${NC}"
+echo -e "\n${BOLD}${PURPLE}[2/4] Starting Subsquid Processor...${NC}"
 bash "$DIR/apps/indexer/scripts/run-processor-watch.sh" &
 PROCESSOR_PID=$!
 echo -e "${GREEN}   ✓ Subsquid Processor running (PID: $PROCESSOR_PID | log: apps/indexer/processor.log)${NC}"
 
 # 5. Start Subsquid GraphQL Server
-echo -e "\n${BOLD}${PURPLE}[3/3] Starting Subsquid GraphQL Server...${NC}"
+echo -e "\n${BOLD}${PURPLE}[3/4] Starting Subsquid GraphQL Server...${NC}"
 bash "$DIR/apps/indexer/scripts/run-graphql-watch.sh" &
 GQL_PID=$!
 echo -e "   Waiting for GraphQL API on http://localhost:4350/graphql..."
@@ -137,14 +146,41 @@ else
     echo -e "${YELLOW}   GraphQL API still starting in background (PID: $GQL_PID | log: apps/indexer/graphql.log)${NC}"
 fi
 
+# 6. Start Civic Chain Explorer
+echo -e "\n${BOLD}${PURPLE}[4/4] Starting Civic Chain Explorer...${NC}"
+POLKADOT_RPC_URL="ws://127.0.0.1:9944" \
+INDEXER_GRAPHQL_URL="http://127.0.0.1:4350/graphql" \
+pnpm explorer:dev > "$DIR/apps/explorer/explorer.log" 2>&1 &
+EXPLORER_PID=$!
+echo -e "   Waiting for Civic Explorer on http://localhost:3001..."
+
+EXP_RETRIES=0
+EXP_READY=false
+while [ $EXP_RETRIES -lt 25 ]; do
+    if curl -s -o /dev/null --max-time 2 http://127.0.0.1:3001/ 2>/dev/null; then
+        EXP_READY=true
+        break
+    fi
+    sleep 1
+    EXP_RETRIES=$((EXP_RETRIES + 1))
+    echo -n "."
+done
+echo ""
+
+if [ "$EXP_READY" = true ]; then
+    echo -e "${GREEN}   ✓ Civic Explorer ready (PID: $EXPLORER_PID | log: apps/explorer/explorer.log)${NC}"
+else
+    echo -e "${YELLOW}   Civic Explorer still starting in background (PID: $EXPLORER_PID | log: apps/explorer/explorer.log)${NC}"
+fi
+
 echo -e "\n${BOLD}${GREEN}================================================================${NC}"
 echo -e "${BOLD}${GREEN}   Foundation Local Dev Stack is LIVE!                          ${NC}"
 echo -e "${BOLD}${GREEN}================================================================${NC}"
 echo -e "  • ${BOLD}Solochain Node RPC/WS:${NC}   ws://127.0.0.1:9944"
 echo -e "  • ${BOLD}Subsquid GraphQL API:${NC}    http://localhost:4350/graphql"
-echo -e "  • ${BOLD}Civic Explorer (opt):${NC}    pnpm explorer:dev  (http://127.0.0.1:3001)"
-echo -e "  • ${BOLD}Iris Portal (dao4hoa):${NC}   pnpm dev           (http://localhost:3000)"
+echo -e "  • ${BOLD}Civic Chain Explorer:${NC}    http://localhost:3001"
+echo -e "  • ${BOLD}Iris Portal (dao4hoa):${NC}   pnpm dev  (http://localhost:3000)"
 echo -e "${BOLD}${GREEN}================================================================${NC}"
 echo -e "${CYAN}Press ${BOLD}Ctrl+C${NC}${CYAN} to stop all services cleanly.${NC}\n"
 
-wait -n "$NODE_PID" "$PROCESSOR_PID" "$GQL_PID" 2>/dev/null || wait
+wait -n "$NODE_PID" "$PROCESSOR_PID" "$GQL_PID" "$EXPLORER_PID" 2>/dev/null || wait
