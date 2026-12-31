@@ -284,6 +284,10 @@ resource "google_compute_instance" "hao_node" {
     email  = google_service_account.node_vm.email
     scopes = ["cloud-platform"]
   }
+
+  lifecycle {
+    ignore_changes = [metadata_startup_script]
+  }
 }
 
 # ==============================================================================
