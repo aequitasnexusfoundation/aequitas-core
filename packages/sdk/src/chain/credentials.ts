@@ -61,7 +61,7 @@ export async function issueSoulboundCredentialOnChain(
   params: IssueCredentialParams
 ): Promise<IssueCredentialResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoCredentials || typeof api.tx.haoCredentials.issueCredential !== 'function') {
     throw new Error('On-chain pallet haoCredentials.issueCredential is unavailable on target runtime.');
@@ -183,7 +183,7 @@ export async function revokeSoulboundCredentialOnChain(
   params: RevokeCredentialParams
 ): Promise<RevokeCredentialResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoCredentials || typeof api.tx.haoCredentials.revokeCredential !== 'function') {
     throw new Error('On-chain pallet haoCredentials.revokeCredential is unavailable on target runtime.');
@@ -272,7 +272,7 @@ export async function registerParcelOnChain(
   params: RegisterParcelParams
 ): Promise<RegisterParcelResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoCredentials || typeof api.tx.haoCredentials.registerParcel !== 'function') {
     throw new Error('On-chain pallet haoCredentials.registerParcel is unavailable on target runtime.');
@@ -393,7 +393,7 @@ export async function batchRegisterParcelsOnChain(
   }
 
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoCredentials || typeof api.tx.haoCredentials.registerParcel !== 'function') {
     throw new Error('On-chain pallet haoCredentials.registerParcel is unavailable on target runtime.');

@@ -76,18 +76,45 @@ export async function getPolkadotApi(
   }
 
   const provider = new WsProvider(rpcUrl);
-  const connectPromise = ApiPromise.create({ provider, noInitWarn: true });
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(() => {
-      provider.disconnect().catch(() => {});
-      reject(new Error(`Connection to Substrate RPC (${rpcUrl}) timed out after ${timeoutMs}ms.`));
-    }, timeoutMs)
-  );
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const guarded = Promise.race([connectPromise, timeoutPromise]).catch((err) => {
-    apiPool.delete(rpcUrl);
-    throw err;
+  const connectPromise = ApiPromise.create({ provider, noInitWarn: true }).then((api) => {
+    settled = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    return api;
   });
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (!settled) {
+        settled = true;
+        provider.disconnect().catch(() => {});
+        reject(new Error(`Connection to Substrate RPC (${rpcUrl}) timed out after ${timeoutMs}ms.`));
+      }
+    }, timeoutMs);
+  });
+
+  const guarded = Promise.race([connectPromise, timeoutPromise])
+    .finally(() => {
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    })
+    .catch((err) => {
+      apiPool.delete(rpcUrl);
+      throw err;
+    });
+
+  // Prevent unhandled rejection if connectPromise rejects after timeoutPromise already won the race
+  connectPromise.catch(() => {});
+
   apiPool.set(rpcUrl, guarded);
   return guarded;
 }

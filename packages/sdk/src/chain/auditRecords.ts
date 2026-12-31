@@ -131,7 +131,7 @@ export async function anchorAuditRecordOnChain(
   params: AnchorAuditRecordParams
 ): Promise<AnchorAuditRecordResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoAuditRecords || typeof api.tx.haoAuditRecords.anchorRecord !== 'function') {
     throw new Error('On-chain pallet haoAuditRecords.anchorRecord is unavailable on target runtime.');
@@ -242,7 +242,7 @@ export async function anchorAuditRecordsBatchOnChain(
   if (!items || items.length === 0) return [];
 
   const rpcUrl = options?.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoAuditRecords || typeof api.tx.haoAuditRecords.anchorRecord !== 'function') {
     throw new Error('On-chain pallet haoAuditRecords.anchorRecord is unavailable on target runtime.');
@@ -585,7 +585,7 @@ export async function anchorProxyRevocationOnChain(
   params: AnchorProxyRevocationParams
 ): Promise<AnchorProxyRevocationResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
-  const api = await getPolkadotApi(rpcUrl, 10000);
+  const api = await getPolkadotApi(rpcUrl, 25000);
 
   if (!api.tx.haoAuditRecords || typeof api.tx.haoAuditRecords.anchorRecord !== 'function') {
     throw new Error('On-chain pallet haoAuditRecords is unavailable on target runtime.');
