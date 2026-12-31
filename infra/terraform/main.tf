@@ -287,8 +287,37 @@ resource "google_compute_instance" "hao_node" {
     scopes = ["cloud-platform"]
   }
 
+  resource_policies = var.enable_qa_schedule ? [google_compute_resource_policy.qa_schedule[0].id] : []
+
   lifecycle {
     ignore_changes = [metadata_startup_script]
+  }
+}
+
+# Optional QA Instance Schedule (Mon-Fri 08:00-20:00 America/New_York) — cuts QA compute ~64%
+resource "google_project_iam_member" "compute_system_instance_scheduler" {
+  count      = var.enable_qa_schedule ? 1 : 0
+  project    = var.project_id
+  role       = "roles/compute.instanceAdmin.v1"
+  member     = "serviceAccount:service-${data.google_project.current.number}@compute-system.iam.gserviceaccount.com"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_compute_resource_policy" "qa_schedule" {
+  count       = var.enable_qa_schedule ? 1 : 0
+  name        = "${var.vm_name}-business-hours"
+  region      = var.region
+  description = "Auto-start QA VM Mon-Fri 08:00 and auto-stop 20:00 America/New_York"
+  depends_on  = [google_project_service.apis, google_project_iam_member.compute_system_instance_scheduler]
+
+  instance_schedule_policy {
+    vm_start_schedule {
+      schedule = "0 8 * * 1-5"
+    }
+    vm_stop_schedule {
+      schedule = "0 20 * * 1-5"
+    }
+    time_zone = "America/New_York"
   }
 }
 
@@ -331,12 +360,39 @@ resource "google_compute_firewall" "allow_iap_ssh" {
 # ==============================================================================
 
 resource "google_artifact_registry_repository" "hao_registry" {
-  location      = var.region
-  repository_id = var.artifact_repo_id
-  description   = "Aequitas Nexus Foundation Docker images (${var.environment})"
-  format        = "DOCKER"
-  labels        = local.common_labels
-  depends_on    = [google_project_service.apis]
+  location               = var.region
+  repository_id          = var.artifact_repo_id
+  description            = "Aequitas Nexus Foundation Docker images (${var.environment})"
+  format                 = "DOCKER"
+  labels                 = local.common_labels
+  cleanup_policy_dry_run = false
+  depends_on             = [google_project_service.apis]
+
+  cleanup_policies {
+    id     = "delete-untagged-7d"
+    action = "DELETE"
+    condition {
+      tag_state  = "UNTAGGED"
+      older_than = "604800s"
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-old-tagged-14d"
+    action = "DELETE"
+    condition {
+      tag_state  = "TAGGED"
+      older_than = "1209600s"
+    }
+  }
+
+  cleanup_policies {
+    id     = "keep-latest-10"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 10
+    }
+  }
 }
 
 resource "google_secret_manager_secret" "indexer_secret" {
@@ -476,9 +532,9 @@ resource "google_compute_disk_resource_policy_attachment" "validator_snapshot_at
   zone  = var.zone
 }
 
-# Cloud Router + Cloud NAT so the private validator (no public IP) can pull OS security updates & Docker images
+# Optional Cloud Router + Cloud NAT (gated by enable_validator_nat; keep false when Private Google Access is enabled)
 resource "google_compute_router" "validator_nat_router" {
-  count      = var.enable_dedicated_validator ? 1 : 0
+  count      = var.enable_dedicated_validator && var.enable_validator_nat ? 1 : 0
   name       = "${local.validator_vm_name}-router"
   region     = var.region
   network    = "default"
@@ -486,7 +542,7 @@ resource "google_compute_router" "validator_nat_router" {
 }
 
 resource "google_compute_router_nat" "validator_nat" {
-  count                              = var.enable_dedicated_validator ? 1 : 0
+  count                              = var.enable_dedicated_validator && var.enable_validator_nat ? 1 : 0
   name                               = "${local.validator_vm_name}-nat"
   router                             = google_compute_router.validator_nat_router[0].name
   region                             = var.region
@@ -502,7 +558,7 @@ resource "google_compute_instance" "hao_validator" {
   tags                      = [local.validator_network_tag]
   labels                    = merge(local.common_labels, { role = "validator" })
   allow_stopping_for_update = true
-  depends_on                = [google_project_service.apis, google_compute_router_nat.validator_nat]
+  depends_on                = [google_project_service.apis]
 
   shielded_instance_config {
     enable_secure_boot          = true

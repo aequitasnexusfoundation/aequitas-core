@@ -98,3 +98,15 @@ variable "validator_chain_disk_size_gb" {
   type        = number
   default     = 50
 }
+
+variable "enable_validator_nat" {
+  description = "When true, provisions Cloud Router + Cloud NAT for the private validator VM. Keep false by default (Private Google Access handles GAR/Logging at $0/mo) and toggle on temporarily only for rare OS/Docker apt upgrades."
+  type        = bool
+  default     = false
+}
+
+variable "enable_qa_schedule" {
+  description = "When true, attaches a Compute Engine Instance Schedule to start the VM Mon-Fri 08:00 and stop at 20:00 America/New_York."
+  type        = bool
+  default     = false
+}
