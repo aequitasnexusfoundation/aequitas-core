@@ -38,8 +38,9 @@ services:
     command:
       - 'exec /usr/local/bin/solochain-node ${SOLOCHAIN_ARGS:---chain /chainspecs/anf-mainnet-raw.json --validator --force-authoring --base-path /data --rpc-port 9944 --rpc-cors https://explorer.aequitasnexus.foundation,https://explorer-qa.aequitasnexus.foundation,https://aequitasnexus.foundation --unsafe-rpc-external --rpc-methods=safe --rpc-max-connections 1000}'
     ports:
-      # Localhost only — Nginx reverse proxy terminates TLS for rpc*.aequitasnexus.foundation
+      # Localhost only — Nginx reverse proxy terminates TLS for rpc* (:9944) and graphql* (:4350, shared netns with subsquid-indexer)
       - "127.0.0.1:9944:9944"
+      - "127.0.0.1:4350:4350"
     volumes:
       # Dedicated host-mounted GCP Persistent Disk (/var/lib/hao-chain/chain)
       - /var/lib/hao-chain/chain:/data
@@ -56,6 +57,10 @@ services:
       - ALL
     mem_limit: 768m
     cpus: 1.0
+    # Share solochain-node's network namespace so the processor connects over 127.0.0.1:9944
+    # (satisfying Substrate's strict HostFilterLayer when --rpc-cors is restricted) while still
+    # reaching postgres on anf-net and exposing GraphQL on 127.0.0.1:4350.
+    network_mode: "service:solochain-node"
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,13 +71,8 @@ services:
     environment:
       - NODE_ENV=production
       - DB_SCHEMA=squid
-      - RPC_ENDPOINT=http://solochain-node:9944
+      - RPC_ENDPOINT=http://127.0.0.1:9944
       - GQL_PORT=4350
-    ports:
-      # Localhost only — Nginx reverse proxy enforces TLS + X-Indexer-Secret on graphql*.aequitasnexus.foundation
-      - "127.0.0.1:4350:4350"
-    networks:
-      - anf-net
 
 networks:
   anf-net:
