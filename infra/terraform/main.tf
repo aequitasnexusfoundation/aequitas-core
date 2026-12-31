@@ -1,5 +1,7 @@
 locals {
-  network_tag = "anf-node-${var.environment}"
+  network_tag           = "anf-node-${var.environment}"
+  validator_network_tag = "anf-validator-${var.environment}"
+  validator_vm_name     = "${replace(var.vm_name, "-node", "")}-validator"
   # Cloudflare published IPv4 ranges (https://www.cloudflare.com/ips-v4)
   cloudflare_ipv4_cidrs = [
     "173.245.48.0/20",
@@ -421,4 +423,193 @@ resource "google_secret_manager_secret_iam_member" "node_vm_access_cf_origin_key
   secret_id = google_secret_manager_secret.cloudflare_origin_key.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.node_vm.email}"
+}
+
+# ==============================================================================
+# 6. DEDICATED PRIVATE VALIDATOR NODE (SEPARATED FROM PUBLIC RPC/INDEXER SENTRY)
+# ==============================================================================
+# Enabled when var.enable_dedicated_validator = true (default: true in prod, false in qa).
+# Holds Aura/GRANDPA block-signing keys on a private-only VM with:
+#   - NO external IP address (outbound updates via Cloud NAT only; SSH via IAP only)
+#   - NO Secret Manager access (minimal SA: GAR reader + log writer only)
+#   - NO public RPC/HTTPS ingress (strictly VPC-internal TCP 30333 P2P with sentry/peers)
+
+resource "google_service_account" "validator_vm" {
+  count        = var.enable_dedicated_validator ? 1 : 0
+  account_id   = "anf-validator-vm"
+  display_name = "ANF Private Validator VM (${var.environment})"
+  depends_on   = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "validator_vm_gar_reader" {
+  count   = var.enable_dedicated_validator ? 1 : 0
+  project = var.project_id
+  role    = "roles/artifactregistry.reader"
+  member  = "serviceAccount:${google_service_account.validator_vm[0].email}"
+}
+
+resource "google_project_iam_member" "validator_vm_log_writer" {
+  count   = var.enable_dedicated_validator ? 1 : 0
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.validator_vm[0].email}"
+}
+
+resource "google_compute_disk" "validator_chain_data" {
+  count      = var.enable_dedicated_validator ? 1 : 0
+  name       = "${local.validator_vm_name}-chain-data"
+  type       = var.chain_disk_type
+  zone       = var.zone
+  size       = var.validator_chain_disk_size_gb
+  labels     = local.common_labels
+  depends_on = [google_project_service.apis]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_compute_disk_resource_policy_attachment" "validator_snapshot_attach" {
+  count = var.enable_dedicated_validator ? 1 : 0
+  name  = google_compute_resource_policy.chain_daily_snapshot.name
+  disk  = google_compute_disk.validator_chain_data[0].name
+  zone  = var.zone
+}
+
+# Cloud Router + Cloud NAT so the private validator (no public IP) can pull OS security updates & Docker images
+resource "google_compute_router" "validator_nat_router" {
+  count      = var.enable_dedicated_validator ? 1 : 0
+  name       = "${local.validator_vm_name}-router"
+  region     = var.region
+  network    = "default"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_compute_router_nat" "validator_nat" {
+  count                              = var.enable_dedicated_validator ? 1 : 0
+  name                               = "${local.validator_vm_name}-nat"
+  router                             = google_compute_router.validator_nat_router[0].name
+  region                             = var.region
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+}
+
+resource "google_compute_instance" "hao_validator" {
+  count                     = var.enable_dedicated_validator ? 1 : 0
+  name                      = local.validator_vm_name
+  machine_type              = var.validator_machine_type
+  zone                      = var.zone
+  tags                      = [local.validator_network_tag]
+  labels                    = merge(local.common_labels, { role = "validator" })
+  allow_stopping_for_update = true
+  depends_on                = [google_project_service.apis, google_compute_router_nat.validator_nat]
+
+  shielded_instance_config {
+    enable_secure_boot          = true
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
+  }
+
+  metadata = {
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
+  }
+
+  boot_disk {
+    initialize_params {
+      image = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
+      size  = var.boot_disk_size_gb
+      type  = "pd-balanced"
+    }
+  }
+
+  attached_disk {
+    source      = google_compute_disk.validator_chain_data[0].id
+    device_name = "hao-chain-data"
+    mode        = "READ_WRITE"
+  }
+
+  # Private-only network interface: NO access_config block => NO public IP address
+  network_interface {
+    network = "default"
+  }
+
+  metadata_startup_script = <<-EOT
+    #!/usr/bin/env bash
+    set -euo pipefail
+    DEVICE="/dev/disk/by-id/google-hao-chain-data"
+    MOUNT_POINT="/var/lib/hao-chain"
+
+    if [ -b "$DEVICE" ]; then
+      if ! blkid "$DEVICE" >/dev/null 2>&1; then
+        mkfs.ext4 -m 0 -E lazy_itable_init=0,lazy_journal_init=0,discard "$DEVICE"
+      fi
+      mkdir -p "$MOUNT_POINT"
+      if ! mountpoint -q "$MOUNT_POINT"; then
+        mount -o discard,defaults "$DEVICE" "$MOUNT_POINT"
+      fi
+      if ! grep -q "$MOUNT_POINT" /etc/fstab; then
+        UUID=$(blkid -s UUID -o value "$DEVICE")
+        echo "UUID=$UUID $MOUNT_POINT ext4 discard,defaults,nofail 0 2" >> /etc/fstab
+      fi
+      mkdir -p "$MOUNT_POINT/chain"
+      chown -R 10001:10001 "$MOUNT_POINT/chain"
+      chmod 750 "$MOUNT_POINT/chain"
+    fi
+
+    if ! command -v docker >/dev/null 2>&1; then
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y --no-install-recommends ca-certificates curl gnupg unattended-upgrades
+      dpkg-reconfigure -f noninteractive unattended-upgrades || true
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      chmod a+r /etc/apt/keyrings/docker.gpg
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+        > /etc/apt/sources.list.d/docker.list
+      apt-get update
+      apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-compose-plugin
+      systemctl enable --now docker
+    fi
+  EOT
+
+  service_account {
+    email  = google_service_account.validator_vm[0].email
+    scopes = ["cloud-platform"]
+  }
+
+  lifecycle {
+    ignore_changes = [metadata_startup_script]
+  }
+}
+
+resource "google_compute_firewall" "allow_validator_iap_ssh" {
+  count      = var.enable_dedicated_validator ? 1 : 0
+  name       = "${local.validator_vm_name}-allow-iap-ssh"
+  network    = "default"
+  depends_on = [google_project_service.apis]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = ["35.235.240.0/20"]
+  target_tags   = [local.validator_network_tag]
+}
+
+resource "google_compute_firewall" "allow_internal_p2p" {
+  count      = var.enable_dedicated_validator ? 1 : 0
+  name       = "${local.validator_vm_name}-allow-vpc-p2p"
+  network    = "default"
+  depends_on = [google_project_service.apis]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["30333"]
+  }
+
+  # Strictly VPC-internal Substrate P2P between Foundation validator(s) and RPC/Sentry node(s)
+  source_tags = [local.network_tag, local.validator_network_tag]
+  target_tags = [local.network_tag, local.validator_network_tag]
 }

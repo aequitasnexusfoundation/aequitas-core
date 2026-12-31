@@ -1,0 +1,23 @@
+services:
+  solochain-validator:
+    image: ${ARTIFACT_REGISTRY_PREFIX}/anf-solochain-node:${TAG:-v1.1.0}
+    container_name: anf-validator
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1536m
+    cpus: 1.5
+    entrypoint: ["/bin/sh", "-c"]
+    # Strictly private validator: NO --unsafe-rpc-external, local-only RPC on 127.0.0.1:9944,
+    # VPC-internal Substrate P2P on TCP 30333.
+    command:
+      - 'exec /usr/local/bin/solochain-node ${VALIDATOR_ARGS:---chain /chainspecs/anf-mainnet-raw.json --validator --force-authoring --base-path /data --port 30333 --rpc-port 9944 --rpc-methods=safe}'
+    ports:
+      # Local-only RPC (for IAP-tunneled health/peerId inspection)
+      - "127.0.0.1:9944:9944"
+      # VPC-internal Substrate P2P (firewall restricted to Foundation sentry/peer tags only)
+      - "30333:30333"
+    volumes:
+      - /var/lib/hao-chain/chain:/data

@@ -52,3 +52,13 @@ output "graphql_domain" {
   description = "Configured Subsquid GraphQL domain"
   value       = var.graphql_domain
 }
+
+output "validator_vm_name" {
+  description = "Private validator Compute Engine VM name (when enable_dedicated_validator = true)"
+  value       = var.enable_dedicated_validator ? google_compute_instance.hao_validator[0].name : null
+}
+
+output "validator_internal_ip" {
+  description = "Private VPC IPv4 address of the dedicated validator VM (used for --reserved-nodes on the RPC/Sentry VM)"
+  value       = var.enable_dedicated_validator ? google_compute_instance.hao_validator[0].network_interface[0].network_ip : null
+}

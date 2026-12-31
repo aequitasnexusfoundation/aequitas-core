@@ -80,3 +80,21 @@ variable "graphql_domain" {
   description = "Public HTTPS domain for Subsquid GraphQL (e.g., graphql.aequitasnexus.foundation)"
   type        = string
 }
+
+variable "enable_dedicated_validator" {
+  description = "When true, provisions a private-only validator VM (no public IP, VPC P2P only) separated from the public RPC/Indexer sentry VM."
+  type        = bool
+  default     = false
+}
+
+variable "validator_machine_type" {
+  description = "GCE machine type for the dedicated private validator VM"
+  type        = string
+  default     = "e2-small"
+}
+
+variable "validator_chain_disk_size_gb" {
+  description = "Dedicated persistent data disk size in GB for the private validator's chain state and keystore"
+  type        = number
+  default     = 50
+}
