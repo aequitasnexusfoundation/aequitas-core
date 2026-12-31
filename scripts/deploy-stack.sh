@@ -96,7 +96,7 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --tun
   sudo chmod 750 /var/lib/hao-chain/chain
   if [ ! -s /etc/ssl/cloudflare/origin-pull-ca.pem ]; then
     sudo curl -fsSL https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem -o /etc/ssl/cloudflare/origin-pull-ca.pem
-    grep -q 'BEGIN CERTIFICATE' /etc/ssl/cloudflare/origin-pull-ca.pem
+    sudo grep -q 'BEGIN CERTIFICATE' /etc/ssl/cloudflare/origin-pull-ca.pem
     sudo chmod 644 /etc/ssl/cloudflare/origin-pull-ca.pem
   fi
 "
@@ -146,7 +146,7 @@ EOF
 echo "[4/6] Configuring hardened HTTPS-only Nginx reverse proxy (Cloudflare Option 3A)..."
 
 # Stream X-Indexer-Secret Nginx map via stdin (never exposed in CLI args or sites-available)
-printf 'map $http_x_indexer_secret $anf_indexer_auth {\n    default 0;\n    "%s" 1;\n}\n' "${INDEXER_SECRET_VALUE}" | \
+printf 'map_hash_bucket_size 128;\nmap $http_x_indexer_secret $anf_indexer_auth {\n    default 0;\n    "%s" 1;\n}\n' "${INDEXER_SECRET_VALUE}" | \
   gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --tunnel-through-iap --quiet --command="
     sudo install -m 600 -o root -g root /dev/stdin /etc/nginx/conf.d/00-anf-indexer-secret.conf
   "
@@ -158,6 +158,7 @@ trap 'rm -f "${NGINX_GLOBAL_CONF}" "${NGINX_SITE_CONF}"' EXIT
 cat << 'EOF' > "${NGINX_GLOBAL_CONF}"
 # Aequitas Nexus Foundation — Hardened Global HTTP Directives (Cloudflare Option 3A)
 server_tokens off;
+map_hash_bucket_size 128;
 
 # Restore real client IP strictly from Cloudflare proxy CIDRs
 set_real_ip_from 173.245.48.0/20;
