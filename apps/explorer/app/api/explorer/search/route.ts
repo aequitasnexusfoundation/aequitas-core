@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   checkRateLimit,
+  getTrustedClientIp,
   isValid32ByteHex,
   normalize32ByteHex,
   isValidBlockHeight,
@@ -17,7 +18,7 @@ import {
 } from '@/lib/privacy/charterAnonymizer';
 
 export async function GET(request: Request) {
-  const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  const clientIp = getTrustedClientIp(request);
   const rate = checkRateLimit(`search:${clientIp}`, 120, 60_000);
   if (!rate.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });

@@ -16,5 +16,5 @@ export * from './chain/auditRecords';
 export * from './chain/referenda';
 export * from './chain/relayer';
 export { Keyring } from '@polkadot/keyring';
-export { cryptoWaitReady } from '@polkadot/util-crypto';
+export { blake2AsHex, cryptoWaitReady } from '@polkadot/util-crypto';
 export { stringToHex, stringToU8a, u8aToHex } from '@polkadot/util';

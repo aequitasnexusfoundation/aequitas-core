@@ -25,8 +25,9 @@ frame-try-runtime = { optional = true, workspace = true }
 pallet-aura.workspace = true
 pallet-balances.workspace = true
 pallet-grandpa.workspace = true
+pallet-multisig.workspace = true
+pallet-proxy.workspace = true
 pallet-sudo.workspace = true
-pallet-template.workspace = true
 pallet-hao-registry.workspace = true
 pallet-hao-credentials.workspace = true
 pallet-hao-referenda.workspace = true
@@ -54,6 +55,9 @@ sp-version = { features = ["serde"], workspace = true }
 [build-dependencies]
 substrate-wasm-builder = { optional = true, workspace = true, default-features = true }
 
+[dev-dependencies]
+sp-io.workspace = true
+
 [features]
 default = ["std"]
 std = [
@@ -69,8 +73,9 @@ std = [
 	"pallet-aura/std",
 	"pallet-balances/std",
 	"pallet-grandpa/std",
+	"pallet-multisig/std",
+	"pallet-proxy/std",
 	"pallet-sudo/std",
-	"pallet-template/std",
 	"pallet-hao-registry/std",
 	"pallet-hao-credentials/std",
 	"pallet-hao-referenda/std",
@@ -104,8 +109,9 @@ runtime-benchmarks = [
 	"frame-system/runtime-benchmarks",
 	"pallet-balances/runtime-benchmarks",
 	"pallet-grandpa/runtime-benchmarks",
+	"pallet-multisig/runtime-benchmarks",
+	"pallet-proxy/runtime-benchmarks",
 	"pallet-sudo/runtime-benchmarks",
-	"pallet-template/runtime-benchmarks",
 	"pallet-hao-registry/runtime-benchmarks",
 	"pallet-hao-credentials/runtime-benchmarks",
 	"pallet-hao-referenda/runtime-benchmarks",
@@ -123,8 +129,9 @@ try-runtime = [
 	"pallet-aura/try-runtime",
 	"pallet-balances/try-runtime",
 	"pallet-grandpa/try-runtime",
+	"pallet-multisig/try-runtime",
+	"pallet-proxy/try-runtime",
 	"pallet-sudo/try-runtime",
-	"pallet-template/try-runtime",
 	"pallet-hao-registry/try-runtime",
 	"pallet-hao-credentials/try-runtime",
 	"pallet-hao-referenda/try-runtime",

@@ -1,5 +1,25 @@
 locals {
   network_tag = "anf-node-${var.environment}"
+  # Cloudflare published IPv4 ranges (https://www.cloudflare.com/ips-v4)
+  cloudflare_ipv4_cidrs = [
+    "173.245.48.0/20",
+    "103.21.244.0/22",
+    "103.22.200.0/22",
+    "103.31.4.0/22",
+    "141.101.64.0/18",
+    "108.162.192.0/18",
+    "190.93.240.0/20",
+    "188.114.96.0/20",
+    "197.234.240.0/22",
+    "198.41.128.0/17",
+    "162.158.0.0/15",
+    "104.16.0.0/13",
+    "104.24.0.0/14",
+    "172.64.0.0/13",
+    "131.0.72.0/22",
+  ]
+  github_allowed_ref = var.environment == "prod" ? "refs/heads/main" : "refs/heads/qa"
+  github_allowed_env = var.environment == "prod" ? "production" : "qa"
   common_labels = {
     app         = "aequitas-nexus-foundation"
     environment = var.environment
@@ -100,14 +120,15 @@ resource "google_iam_workload_identity_pool_provider" "github_provider" {
   display_name                       = "GitHub OIDC Provider"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.actor"      = "assertion.actor"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"        = "assertion.sub"
+    "attribute.actor"       = "assertion.actor"
+    "attribute.repository"  = "assertion.repository"
+    "attribute.ref"         = "assertion.ref"
+    "attribute.environment" = "assertion.environment"
   }
 
-  # Strictly restrict OIDC token exchange to the Foundation core repository
-  attribute_condition = "assertion.repository == '${var.github_repository}'"
+  # Strictly restrict OIDC token exchange to the Foundation repo, protected branch, and GitHub environment
+  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == '${local.github_allowed_ref}' && assertion.environment == '${local.github_allowed_env}'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -179,10 +200,22 @@ resource "google_compute_instance" "hao_node" {
   name                      = var.vm_name
   machine_type              = var.machine_type
   zone                      = var.zone
-  tags                      = [local.network_tag, "http-server", "https-server"]
+  # Do NOT attach default "http-server"/"https-server" tags (which open 80/443 to 0.0.0.0/0).
+  tags                      = [local.network_tag]
   labels                    = local.common_labels
   allow_stopping_for_update = true
   depends_on                = [google_project_service.apis]
+
+  shielded_instance_config {
+    enable_secure_boot          = true
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
+  }
+
+  metadata = {
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
+  }
 
   boot_disk {
     initialize_params {
@@ -229,12 +262,14 @@ resource "google_compute_instance" "hao_node" {
       chmod 775 "$MOUNT_POINT/chain"
     fi
 
-    # Install Docker CE, Nginx, and Certbot if not already installed
+    # Install Docker CE, Nginx, and unattended security upgrades if not already installed
     if ! command -v docker >/dev/null 2>&1; then
       export DEBIAN_FRONTEND=noninteractive
       apt-get update
-      apt-get install -y --no-install-recommends ca-certificates curl gnupg nginx certbot python3-certbot-nginx
-      install -m 0755 -d /etc/apt/keyrings
+      apt-get install -y --no-install-recommends ca-certificates curl gnupg nginx unattended-upgrades
+      dpkg-reconfigure -f noninteractive unattended-upgrades || true
+      install -m 0755 -d /etc/apt/keyrings /etc/ssl/cloudflare
+      chmod 700 /etc/ssl/cloudflare
       curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
       chmod a+r /etc/apt/keyrings/docker.gpg
       echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
@@ -252,7 +287,7 @@ resource "google_compute_instance" "hao_node" {
 }
 
 # ==============================================================================
-# 4. VPC FIREWALL RULES (HTTPS/HTTP ONLY + IAP SSH)
+# 4. VPC FIREWALL RULES (CLOUDFLARE-ONLY HTTPS :443 + IAP SSH :22; PORT 80 CLOSED)
 # ==============================================================================
 
 resource "google_compute_firewall" "allow_http_https" {
@@ -262,10 +297,11 @@ resource "google_compute_firewall" "allow_http_https" {
 
   allow {
     protocol = "tcp"
-    ports    = ["80", "443"]
+    ports    = ["443"]
   }
 
-  source_ranges = ["0.0.0.0/0"]
+  # Strictly restrict HTTPS origin ingress to Cloudflare proxy IPv4 ranges (prevents origin-IP bypass)
+  source_ranges = local.cloudflare_ipv4_cidrs
   target_tags   = [local.network_tag]
 }
 
@@ -317,6 +353,36 @@ resource "google_secret_manager_secret" "polkadot_rpc_url" {
   }
 }
 
+resource "google_secret_manager_secret" "explorer_origin_secret" {
+  secret_id  = "anf-explorer-origin-secret"
+  labels     = local.common_labels
+  depends_on = [google_project_service.apis]
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "cloudflare_origin_cert" {
+  secret_id  = "anf-cloudflare-origin-cert"
+  labels     = local.common_labels
+  depends_on = [google_project_service.apis]
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "cloudflare_origin_key" {
+  secret_id  = "anf-cloudflare-origin-key"
+  labels     = local.common_labels
+  depends_on = [google_project_service.apis]
+
+  replication {
+    auto {}
+  }
+}
+
 resource "google_secret_manager_secret_iam_member" "explorer_access_indexer_secret" {
   secret_id = google_secret_manager_secret.indexer_secret.id
   role      = "roles/secretmanager.secretAccessor"
@@ -329,8 +395,26 @@ resource "google_secret_manager_secret_iam_member" "explorer_access_rpc_url" {
   member    = "serviceAccount:${google_service_account.explorer_runner.email}"
 }
 
+resource "google_secret_manager_secret_iam_member" "explorer_access_origin_secret" {
+  secret_id = google_secret_manager_secret.explorer_origin_secret.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.explorer_runner.email}"
+}
+
 resource "google_secret_manager_secret_iam_member" "node_vm_access_indexer_secret" {
   secret_id = google_secret_manager_secret.indexer_secret.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.node_vm.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "node_vm_access_cf_origin_cert" {
+  secret_id = google_secret_manager_secret.cloudflare_origin_cert.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.node_vm.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "node_vm_access_cf_origin_key" {
+  secret_id = google_secret_manager_secret.cloudflare_origin_key.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.node_vm.email}"
 }

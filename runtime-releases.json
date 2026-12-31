@@ -8,13 +8,63 @@
   "blockTimeSeconds": 6,
   "releases": [
     {
+      "version": "v1.1.0",
+      "specName": "solochain-template-runtime",
+      "specVersion": 105,
+      "implVersion": 1,
+      "transactionVersion": 2,
+      "compiler": "rustc 1.99.0 (wasm32-unknown-unknown) release build",
+      "publishedAt": "2026-12-30T00:00:00Z",
+      "wasmBlake2_256": "0x4054a5e800d29617cfb18c9aa11fcbb27ab354ea647e665370cfa96580dfd7e0",
+      "wasmSizeBytes": 507442,
+      "verifiedPallets": [
+        {
+          "name": "HaoRegistry",
+          "crateName": "pallet-hao-registry",
+          "version": "1.1.0",
+          "purpose": "Registrar-gated HOA registration, sys_hao_admin-only updates, and 2-step admin ownership transfer."
+        },
+        {
+          "name": "HaoCredentials",
+          "crateName": "pallet-hao-credentials",
+          "version": "1.1.0",
+          "purpose": "sys_hao_admin-gated parcel standing registry, suspension preservation, and soulbound role credentials."
+        },
+        {
+          "name": "HaoReferenda",
+          "crateName": "pallet-hao-referenda",
+          "version": "1.1.0",
+          "purpose": "7-track statutory governance, on-chain credential-derived public voting (direct + sponsored), relayer-gated secret ballots with parcel cap, Spec 50 delegation, and deterministic on-chain certification."
+        },
+        {
+          "name": "HaoAuditRecords",
+          "crateName": "pallet-hao-audit-records",
+          "version": "1.1.0",
+          "purpose": "sys_hao_admin-gated 32-byte SHA-256 document proof anchoring and superseding amendment lineage."
+        },
+        {
+          "name": "Multisig",
+          "crateName": "pallet-multisig",
+          "version": "40.1.0",
+          "purpose": "Threshold multi-signature governance for cold Foundation Sudo and HOA sys_hao_admin accounts."
+        },
+        {
+          "name": "Proxy",
+          "crateName": "pallet-proxy",
+          "version": "40.1.0",
+          "purpose": "Scoped ProxyType::HaoRelayer allowlist separating hot relayer keys from cold HOA ownership and funds."
+        }
+      ]
+    },
+    {
       "version": "v1.0.0",
       "specName": "solochain-template-runtime",
       "specVersion": 104,
       "implVersion": 1,
       "compiler": "rustc 1.99.0 (wasm32-unknown-unknown) reproducible build",
       "publishedAt": "2026-12-15T00:00:00Z",
-      "wasmBlake2_256": "PENDING_SRTOOL_RELEASE_BUILD",
+      "wasmBlake2_256": "0x28506cd4bb7e4e79ed007f800babb5f3701fe0467d570f36278907cfeba55c99",
+      "wasmSizeBytes": 463188,
       "verifiedPallets": [
         {
           "name": "HaoRegistry",

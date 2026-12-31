@@ -24,9 +24,12 @@
 // For more information, please refer to <http://unlicense.org>
 
 // Substrate and Polkadot dependencies
+extern crate alloc;
+use alloc::collections::BTreeSet;
+use codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
 use frame_support::{
 	derive_impl, parameter_types,
-	traits::{ConstBool, ConstU128, ConstU32, ConstU64, ConstU8, VariantCountOf},
+	traits::{ConstBool, ConstU128, ConstU32, ConstU64, ConstU8, InstanceFilter, VariantCountOf},
 	weights::{
 		constants::{RocksDbWeight, WEIGHT_REF_TIME_PER_SECOND},
 		IdentityFee, Weight,
@@ -34,15 +37,16 @@ use frame_support::{
 };
 use frame_system::limits::{BlockLength, BlockWeights};
 use pallet_transaction_payment::{ConstFeeMultiplier, FungibleAdapter, Multiplier};
+use scale_info::TypeInfo;
 use sp_consensus_aura::sr25519::AuthorityId as AuraId;
-use sp_runtime::{traits::One, Perbill};
+use sp_runtime::{traits::{BlakeTwo256, One}, Perbill};
 use sp_version::RuntimeVersion;
 
 // Local module imports
 use super::{
 	AccountId, Aura, Balance, Balances, Block, BlockNumber, Hash, Nonce, PalletInfo, Runtime,
 	RuntimeCall, RuntimeEvent, RuntimeFreezeReason, RuntimeHoldReason, RuntimeOrigin, RuntimeTask,
-	System, EXISTENTIAL_DEPOSIT, SLOT_DURATION, VERSION,
+	System, EXISTENTIAL_DEPOSIT, MILLI_UNIT, SLOT_DURATION, UNIT, VERSION,
 };
 
 const NORMAL_DISPATCH_RATIO: Perbill = Perbill::from_percent(75);
@@ -115,7 +119,7 @@ impl pallet_timestamp::Config for Runtime {
 	type Moment = u64;
 	type OnTimestampSet = Aura;
 	type MinimumPeriod = ConstU64<{ SLOT_DURATION / 2 }>;
-	type WeightInfo = ();
+	type WeightInfo = pallet_timestamp::weights::SubstrateWeight<Runtime>;
 }
 
 impl pallet_balances::Config for Runtime {
@@ -157,29 +161,161 @@ impl pallet_sudo::Config for Runtime {
 	type WeightInfo = pallet_sudo::weights::SubstrateWeight<Runtime>;
 }
 
-/// Configure the pallet-template in pallets/template.
-impl pallet_template::Config for Runtime {
+parameter_types! {
+	pub const DepositBase: Balance = UNIT;
+	pub const DepositFactor: Balance = MILLI_UNIT * 100;
+	pub const MaxSignatories: u32 = 16;
+
+	pub const ProxyDepositBase: Balance = UNIT;
+	pub const ProxyDepositFactor: Balance = MILLI_UNIT * 100;
+	pub const AnnouncementDepositBase: Balance = UNIT;
+	pub const AnnouncementDepositFactor: Balance = MILLI_UNIT * 100;
+	pub const MaxProxies: u32 = 32;
+	pub const MaxPending: u32 = 32;
+}
+
+impl pallet_multisig::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
-	type WeightInfo = pallet_template::weights::SubstrateWeight<Runtime>;
+	type RuntimeCall = RuntimeCall;
+	type Currency = Balances;
+	type DepositBase = DepositBase;
+	type DepositFactor = DepositFactor;
+	type MaxSignatories = MaxSignatories;
+	type WeightInfo = pallet_multisig::weights::SubstrateWeight<Runtime>;
+	type BlockNumberProvider = System;
+}
+
+/// Scoped proxy types for separating cold `sys_hao_admin` multisigs from hot relayer keys.
+#[derive(
+	Copy,
+	Clone,
+	Eq,
+	PartialEq,
+	Ord,
+	PartialOrd,
+	Encode,
+	Decode,
+	DecodeWithMemTracking,
+	Debug,
+	MaxEncodedLen,
+	TypeInfo,
+)]
+pub enum ProxyType {
+	/// Full unrestricted proxy (cold governance / recovery only).
+	Any = 0,
+	/// Explicit operational allowlist for Iris / HOA relayers.
+	/// Strictly DENIES `Proxy` management (`add_proxy`/`create_pure`), `Multisig`,
+	/// `Balances`, `Sudo`, `System`, `register_association`, `propose_sys_hao_admin`,
+	/// `accept_sys_hao_admin`, `force_set_sys_hao_admin`, and `set_registrar`.
+	HaoRelayer = 1,
+}
+
+impl Default for ProxyType {
+	fn default() -> Self {
+		Self::Any
+	}
+}
+
+impl InstanceFilter<RuntimeCall> for ProxyType {
+	fn filter(&self, c: &RuntimeCall) -> bool {
+		match self {
+			ProxyType::Any => true,
+			ProxyType::HaoRelayer => matches!(
+				c,
+				RuntimeCall::HaoRegistry(pallet_hao_registry::Call::update_association { .. })
+					| RuntimeCall::HaoCredentials(..)
+					| RuntimeCall::HaoReferenda(..)
+					| RuntimeCall::HaoAuditRecords(..)
+			),
+		}
+	}
+
+	fn is_superset(&self, o: &Self) -> bool {
+		match (self, o) {
+			(x, y) if x == y => true,
+			(ProxyType::Any, _) => true,
+			_ => false,
+		}
+	}
+}
+
+impl pallet_proxy::Config for Runtime {
+	type RuntimeEvent = RuntimeEvent;
+	type RuntimeCall = RuntimeCall;
+	type Currency = Balances;
+	type ProxyType = ProxyType;
+	type ProxyDepositBase = ProxyDepositBase;
+	type ProxyDepositFactor = ProxyDepositFactor;
+	type MaxProxies = MaxProxies;
+	type WeightInfo = pallet_proxy::weights::SubstrateWeight<Runtime>;
+	type MaxPending = MaxPending;
+	type CallHasher = BlakeTwo256;
+	type AnnouncementDepositBase = AnnouncementDepositBase;
+	type AnnouncementDepositFactor = AnnouncementDepositFactor;
+	type BlockNumberProvider = System;
 }
 
 /// Configure the HAO Registry pallet.
 impl pallet_hao_registry::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
+	type WeightInfo = pallet_hao_registry::SubstrateWeight<Runtime>;
+}
+
+/// Shared adapter verifying HOA existence, `sys_hao_admin` authority, and `total_parcels`
+/// directly from `pallet_hao_registry::Associations`.
+pub struct HaoRegistryAdminChecker;
+
+impl pallet_hao_credentials::HaoAdminChecker<AccountId> for HaoRegistryAdminChecker {
+	fn hao_exists(hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::contains_key(hao_id)
+	}
+
+	fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::get(hao_id)
+			.map_or(false, |info| &info.sys_hao_admin == account)
+	}
+}
+
+impl pallet_hao_referenda::HaoAdminChecker<AccountId> for HaoRegistryAdminChecker {
+	fn hao_exists(hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::contains_key(hao_id)
+	}
+
+	fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::get(hao_id)
+			.map_or(false, |info| &info.sys_hao_admin == account)
+	}
+
+	fn total_parcels(hao_id: u32) -> Option<u32> {
+		pallet_hao_registry::Associations::<Runtime>::get(hao_id).map(|info| info.total_parcels)
+	}
+}
+
+impl pallet_hao_audit_records::HaoAdminChecker<AccountId> for HaoRegistryAdminChecker {
+	fn hao_exists(hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::contains_key(hao_id)
+	}
+
+	fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool {
+		pallet_hao_registry::Associations::<Runtime>::get(hao_id)
+			.map_or(false, |info| &info.sys_hao_admin == account)
+	}
 }
 
 /// Configure the HAO Credentials pallet.
 impl pallet_hao_credentials::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
+	type AdminChecker = HaoRegistryAdminChecker;
+	type WeightInfo = pallet_hao_credentials::SubstrateWeight<Runtime>;
 }
 
-/// Verifies active on-chain fiduciary credentials (BoardMember / Officer / CAM / VotingRep) for HAO Referenda.
-pub struct HaoCredentialRoleChecker;
-impl pallet_hao_referenda::GovernanceRoleChecker<AccountId> for HaoCredentialRoleChecker {
-	fn is_authorized_certifier(account: &AccountId, hao_id: u32) -> bool {
+/// Derives on-chain voting eligibility and weight from `pallet_hao_credentials` + `Parcels`.
+pub struct HaoVoterWeightProvider;
+impl pallet_hao_referenda::VoterWeightProvider<AccountId> for HaoVoterWeightProvider {
+	fn board_fiduciary_weight(account: &AccountId, hao_id: u32) -> Option<u64> {
 		let now_block: u64 = frame_system::Pallet::<Runtime>::block_number() as u64;
 		let creds = pallet_hao_credentials::CredentialsByHolder::<Runtime>::get(account);
-		creds.iter().any(|c| {
+		let is_board = creds.iter().any(|c| {
 			c.hao_id == hao_id
 				&& !c.is_revoked
 				&& c.expires_at.map_or(true, |exp| now_block <= exp)
@@ -187,52 +323,59 @@ impl pallet_hao_referenda::GovernanceRoleChecker<AccountId> for HaoCredentialRol
 					c.role,
 					pallet_hao_credentials::CredentialRole::BoardMember
 						| pallet_hao_credentials::CredentialRole::Officer
-						| pallet_hao_credentials::CredentialRole::CAM
 				)
-		})
+		});
+		if is_board { Some(1) } else { None }
 	}
 
-	fn is_manager_or_sub_secretary(account: &AccountId, sub_hao_id: u32) -> bool {
+	fn member_voting_weight(account: &AccountId, hao_id: u32) -> u64 {
 		let now_block: u64 = frame_system::Pallet::<Runtime>::block_number() as u64;
 		let creds = pallet_hao_credentials::CredentialsByHolder::<Runtime>::get(account);
-		creds.iter().any(|c| {
-			c.hao_id == sub_hao_id
-				&& !c.is_revoked
-				&& c.expires_at.map_or(true, |exp| now_block <= exp)
-				&& matches!(
-					c.role,
-					pallet_hao_credentials::CredentialRole::CAM
-						| pallet_hao_credentials::CredentialRole::Officer
-						| pallet_hao_credentials::CredentialRole::BoardMember
-				)
-		})
-	}
+		let mut counted_parcels = BTreeSet::<u64>::new();
+		let mut total_weight: u64 = 0;
 
-	fn is_certified_voting_rep(account: &AccountId, sub_hao_id: u32) -> bool {
-		let now_block: u64 = frame_system::Pallet::<Runtime>::block_number() as u64;
-		let creds = pallet_hao_credentials::CredentialsByHolder::<Runtime>::get(account);
-		creds.iter().any(|c| {
-			c.hao_id == sub_hao_id
-				&& !c.is_revoked
-				&& c.expires_at.map_or(true, |exp| now_block <= exp)
-				&& matches!(
+		for c in creds.iter() {
+			if c.hao_id != hao_id
+				|| c.is_revoked
+				|| !c.expires_at.map_or(true, |exp| now_block <= exp)
+				|| !matches!(
 					c.role,
-					pallet_hao_credentials::CredentialRole::VotingRep
-						| pallet_hao_credentials::CredentialRole::VotingAlt
+					pallet_hao_credentials::CredentialRole::Member
+						| pallet_hao_credentials::CredentialRole::Voter
 				)
-		})
+			{
+				continue;
+			}
+
+			// Deduplicate by parcel_id so holding both Member + Voter on one parcel never double-counts
+			if !counted_parcels.insert(c.parcel_id) {
+				continue;
+			}
+
+			if let Some(parcel) = pallet_hao_credentials::Parcels::<Runtime>::get(hao_id, c.parcel_id) {
+				if parcel.status == pallet_hao_credentials::ParcelStatus::Active {
+					total_weight = total_weight.saturating_add(parcel.voting_weight as u64);
+				}
+			}
+		}
+
+		total_weight
 	}
 }
 
 /// Configure the HAO Referenda pallet.
 impl pallet_hao_referenda::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
-	type RoleChecker = HaoCredentialRoleChecker;
+	type AdminChecker = HaoRegistryAdminChecker;
+	type VoterWeightProvider = HaoVoterWeightProvider;
+	type WeightInfo = pallet_hao_referenda::SubstrateWeight<Runtime>;
 }
 
 /// Configure the HAO Audit Records pallet.
 impl pallet_hao_audit_records::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
+	type AdminChecker = HaoRegistryAdminChecker;
+	type WeightInfo = pallet_hao_audit_records::SubstrateWeight<Runtime>;
 }
 
 

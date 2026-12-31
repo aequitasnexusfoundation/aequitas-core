@@ -23,16 +23,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     supervisor \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /app/docker /app/apps/indexer /var/log /var/run
+RUN groupadd --system --gid 10001 anf && \
+    useradd --system --uid 10001 --gid anf --home-dir /app --shell /usr/sbin/nologin anf && \
+    mkdir -p /app/docker /app/apps/indexer && \
+    chown -R anf:anf /app
 
-COPY --from=builder /build/apps/indexer /app/apps/indexer
-COPY --from=builder /build/node_modules /app/node_modules
+COPY --from=builder --chown=anf:anf /build/apps/indexer /app/apps/indexer
+COPY --from=builder --chown=anf:anf /build/node_modules /app/node_modules
 
 COPY docker/supervisord.indexer.conf /etc/supervisor/conf.d/supervisord.conf
-COPY docker/start-processor.sh /app/docker/start-processor.sh
-COPY docker/start-graphql.sh /app/docker/start-graphql.sh
+COPY --chown=anf:anf docker/start-processor.sh /app/docker/start-processor.sh
+COPY --chown=anf:anf docker/start-graphql.sh /app/docker/start-graphql.sh
 RUN chmod +x /app/docker/start-processor.sh /app/docker/start-graphql.sh
 
+USER anf
 EXPOSE 4350
 
 WORKDIR /app/apps/indexer

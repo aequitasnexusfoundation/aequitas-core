@@ -19,11 +19,13 @@ echo "=========================================================="
 
 if [[ -n "${GCP_PROJECT_ID:-}" && -n "${VM_NAME:-}" ]]; then
   ZONE="${ZONE:-us-east1-b}"
-  echo "[1/4] Backing up /var/lib/hao-chain on ${VM_NAME} (${GCP_PROJECT_ID})..."
-  gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${GCP_PROJECT_ID}" --quiet --command="
+  echo "[1/4] Backing up /var/lib/hao-chain (excluding validator keystore) on ${VM_NAME} (${GCP_PROJECT_ID})..."
+  gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${GCP_PROJECT_ID}" --tunnel-through-iap --quiet --command="
     sudo mkdir -p /var/backups/hao-chain
+    sudo chmod 700 /var/backups/hao-chain
     BACKUP_FILE=/var/backups/hao-chain/hao-chain-\$(date +%Y%m%d-%H%M%S).tar.gz
-    sudo tar --warning=no-file-changed -czf \"\${BACKUP_FILE}\" -C /var/lib hao-chain || [ \$? -eq 1 ]
+    sudo tar --warning=no-file-changed --exclude='*/keystore' --exclude='*/keystore/*' -czf \"\${BACKUP_FILE}\" -C /var/lib hao-chain || [ \$? -eq 1 ]
+    sudo chmod 600 \"\${BACKUP_FILE}\"
     ls -1t /var/backups/hao-chain/hao-chain-*.tar.gz | tail -n +6 | xargs -r sudo rm -f
   "
 else

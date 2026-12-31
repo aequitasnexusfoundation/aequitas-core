@@ -17,7 +17,7 @@ trap cleanup SIGINT SIGTERM EXIT
 
 while true; do
     echo "[$(date -u +'%Y-%m-%dT%H:%M:%SZ')] Starting Subsquid GraphQL Server..." >> "$LOG_FILE"
-    NODE_TLS_REJECT_UNAUTHORIZED=0 ./node_modules/.bin/squid-graphql-server \
+    ./node_modules/.bin/squid-graphql-server \
         --sql-statement-timeout 5000 \
         --max-root-fields 10 \
         --max-response-size 1000 \

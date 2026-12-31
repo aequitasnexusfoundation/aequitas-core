@@ -196,8 +196,21 @@ export function PolkadotRpcProvider({ children }: { children: React.ReactNode })
 
   const switchEndpoint = useCallback(
     (customWsUrl: string) => {
-      if (!customWsUrl.startsWith('ws://') && !customWsUrl.startsWith('wss://')) return;
-      connectToRpc(customWsUrl, false);
+      try {
+        const parsed = new URL(customWsUrl);
+        const isAllowedLocal =
+          process.env.NODE_ENV !== 'production' &&
+          parsed.protocol === 'ws:' &&
+          (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+        const isAllowedFoundationWss =
+          parsed.protocol === 'wss:' &&
+          (parsed.hostname === 'rpc.aequitasnexus.foundation' ||
+            parsed.hostname === 'rpc-qa.aequitasnexus.foundation');
+        if (!isAllowedFoundationWss && !isAllowedLocal) return;
+        connectToRpc(parsed.toString(), false);
+      } catch {
+        return;
+      }
     },
     [connectToRpc]
   );

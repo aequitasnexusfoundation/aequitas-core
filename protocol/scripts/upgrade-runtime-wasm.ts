@@ -1,13 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { Keyring } from '@polkadot/keyring';
-import { getPolkadotApi } from '../../packages/sdk/src/chain/haoRegistry';
+import { Keyring, blake2AsHex, getPolkadotApi } from '../../packages/sdk/src';
 
 async function upgradeRuntime() {
   const args = process.argv.slice(2);
   const useRelease =
     args.includes('--release') ||
     (process.env.BUILD_PROFILE || '').toLowerCase() === 'release';
+  const forceUnsafeSetCode = args.includes('--force-unsafe-set-code');
   const profileDir = useRelease ? 'release' : 'debug';
 
   const rpcArg = args.find((a) => a.startsWith('--rpc='))?.slice('--rpc='.length);
@@ -33,48 +33,69 @@ async function upgradeRuntime() {
     );
   }
 
-  const sudoUri = process.env.SUDO_URI || '//Alice';
+  const sudoUri = process.env.SUDO_URI?.trim();
+  if (!sudoUri) {
+    throw new Error(
+      'SUDO_URI environment variable is required (refusing to fall back to //Alice).'
+    );
+  }
 
   const wasmBytes = fs.readFileSync(wasmPath);
   const wasmHex = '0x' + wasmBytes.toString('hex');
+  const wasmBlake2 = blake2AsHex(wasmBytes, 256);
   console.log(`Loaded ${profileDir} runtime WASM: ${wasmPath} (${wasmBytes.length} bytes)`);
-  console.log(`Target RPC: ${rpcUrl}`);
+  console.log(`WASM Blake2-256 : ${wasmBlake2}`);
+  console.log(`Target RPC      : ${rpcUrl}`);
 
   const api = await getPolkadotApi(rpcUrl, 20000);
   const currentSpec = api.runtimeVersion.specVersion.toNumber();
-  console.log(`Current on-chain spec_version: ${currentSpec}`);
+  const currentTxVer = api.runtimeVersion.transactionVersion.toNumber();
+  console.log(`Current on-chain spec_version: ${currentSpec}, transaction_version: ${currentTxVer}`);
 
   const keyring = new Keyring({ type: 'sr25519' });
   const sudoAccount = keyring.addFromUri(sudoUri);
 
-  const setCodeCall = api.tx.system.setCodeWithoutChecks
+  // Use safe `system.setCode` by default (enforces spec_name & spec_version monotonicity checks).
+  const setCodeCall = forceUnsafeSetCode
     ? api.tx.system.setCodeWithoutChecks(wasmHex)
     : api.tx.system.setCode(wasmHex);
 
-  const sudoCall = api.tx.sudo.sudoUncheckedWeight
-    ? api.tx.sudo.sudoUncheckedWeight(setCodeCall, { refTime: 0, proofSize: 0 })
-    : api.tx.sudo.sudo(setCodeCall);
+  // Use standard weighted `sudo.sudo` (never zero-weight sudoUncheckedWeight).
+  const sudoCall = api.tx.sudo.sudo(setCodeCall);
 
-  console.log(`Submitting forkless runtime upgrade via Sudo (${sudoAccount.address})...`);
+  console.log(
+    `Submitting forkless runtime upgrade via Sudo (${sudoAccount.address}, setCode${forceUnsafeSetCode ? 'WithoutChecks [UNSAFE]' : ''})...`
+  );
+
   await new Promise<void>((resolve, reject) => {
+    let unsub: (() => void) | undefined;
     sudoCall
       .signAndSend(sudoAccount, ({ status, dispatchError }) => {
-        if (status.isInBlock || status.isFinalized) {
+        if (status.isFinalized) {
+          if (unsub) unsub();
           if (dispatchError) {
-            reject(new Error(dispatchError.toString()));
+            if (dispatchError.isModule) {
+              const decoded = api.registry.findMetaError(dispatchError.asModule);
+              reject(new Error(`${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            } else {
+              reject(new Error(dispatchError.toString()));
+            }
             return;
           }
           console.log(
-            `✓ On-chain runtime WASM upgraded in block ${
-              status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex()
-            }`
+            `✓ On-chain runtime WASM upgrade FINALIZED in block ${status.asFinalized.toHex()}`
           );
+          console.log(`  Update runtime-releases.json wasmBlake2_256 to: ${wasmBlake2}`);
           resolve();
         }
+      })
+      .then((u) => {
+        unsub = u;
       })
       .catch(reject);
   });
 
+  keyring.removePair(sudoAccount.address);
   await api.disconnect();
 }
 

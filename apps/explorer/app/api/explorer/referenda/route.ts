@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   checkRateLimit,
+  getTrustedClientIp,
   clampPagination,
   sanitizeSearchTerm,
   fetchReferendaList,
@@ -19,7 +20,7 @@ const RPC_URL =
   'ws://127.0.0.1:9944';
 
 export async function GET(request: Request) {
-  const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  const clientIp = getTrustedClientIp(request);
   const rate = checkRateLimit(`referenda:${clientIp}`, 120, 60_000);
   if (!rate.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });

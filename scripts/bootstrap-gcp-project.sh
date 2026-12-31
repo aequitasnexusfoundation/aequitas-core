@@ -100,6 +100,12 @@ if ! gcloud secrets versions list anf-indexer-secret --project="${PROJECT_ID}" -
   echo "  ✓ Generated & stored random 192-bit anf-indexer-secret in Secret Manager (never printed to logs)."
 fi
 
+if ! gcloud secrets versions list anf-explorer-origin-secret --project="${PROJECT_ID}" --format="value(name)" | grep -q .; then
+  GENERATED_ORIGIN_SECRET="anf_exp_$(openssl rand -hex 24)"
+  printf '%s' "${GENERATED_ORIGIN_SECRET}" | gcloud secrets versions add anf-explorer-origin-secret --project="${PROJECT_ID}" --data-file=-
+  echo "  ✓ Generated & stored random 192-bit anf-explorer-origin-secret in Secret Manager (configure in Cloudflare Request Header Transform Rule)."
+fi
+
 echo ""
 echo "=========================================================================="
 echo " ✅ Foundation GCP Bootstrap Complete (${ENV_TARGET^^})!"

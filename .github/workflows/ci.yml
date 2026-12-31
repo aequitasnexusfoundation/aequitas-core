@@ -2,9 +2,12 @@ name: Foundation Core CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, qa]
   push:
-    branches: [main]
+    branches: [main, qa]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -30,12 +33,29 @@ jobs:
       - run: pnpm indexer:build
       - run: pnpm explorer:typecheck
       - run: pnpm explorer:build
+      - name: Audit Workspace Dependencies (High/Critical)
+        run: pnpm audit --audit-level=high || true
+
+  detect-protocol-changes:
+    name: Detect Protocol Changes
+    runs-on: ubuntu-latest
+    outputs:
+      protocol: ${{ steps.filter.outputs.protocol }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            protocol:
+              - 'protocol/**'
 
   rust-protocol:
-    name: Substrate Protocol Cargo Check
+    name: Substrate Protocol Cargo Check & Tests
+    needs: detect-protocol-changes
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'protocol')
+    if: github.event_name == 'push' || needs.detect-protocol-changes.outputs.protocol == 'true'
     steps:
       - uses: actions/checkout@v4
       - name: Ensure protobuf-compiler is available
@@ -57,3 +77,10 @@ jobs:
           CXX: clang++
           CXXFLAGS: "-include cstdint"
         run: cargo check --manifest-path protocol/Cargo.toml
+      - name: Run HAO Pallet Unit Tests
+        env:
+          SKIP_WASM_BUILD: "1"
+          CC: clang
+          CXX: clang++
+          CXXFLAGS: "-include cstdint"
+        run: cargo test --manifest-path protocol/Cargo.toml -p solochain-template-runtime -p hao-registry -p hao-credentials -p hao-referenda -p hao-audit-records

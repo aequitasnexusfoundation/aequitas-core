@@ -19,6 +19,7 @@ RUN pnpm --filter @hao-gov/explorer... install --frozen-lockfile --ignore-script
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app ./
+COPY runtime-releases.json ./runtime-releases.json
 COPY packages/sdk ./packages/sdk
 COPY apps/explorer ./apps/explorer
 RUN mkdir -p /app/apps/explorer/public

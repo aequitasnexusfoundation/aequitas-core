@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   checkRateLimit,
+  getTrustedClientIp,
   clampPagination,
   sanitizeSearchTerm,
   fetchAssociationsDirectory,
@@ -106,7 +107,7 @@ async function mergeWithOnChainAssociation(
 }
 
 export async function GET(request: Request) {
-  const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  const clientIp = getTrustedClientIp(request);
   const rate = checkRateLimit(`registry:${clientIp}`, 120, 60_000);
   if (!rate.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });

@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import {
   checkRateLimit,
-  sanitizeSearchTerm,
+  getTrustedClientIp,
+  isValid32ByteHex,
   verifyBallotReceiptInIndexer,
 } from '@/lib/indexer/explorerGraphql';
 
 export async function GET(request: Request) {
-  const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  const clientIp = getTrustedClientIp(request);
   const rate = checkRateLimit(`verify-ballot:${clientIp}`, 120, 60_000);
   if (!rate.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
@@ -14,14 +15,18 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const receipt = sanitizeSearchTerm(
-      searchParams.get('receipt') || searchParams.get('token') || '',
-      128
-    );
+    const receipt = (
+      searchParams.get('receipt') ||
+      searchParams.get('token') ||
+      ''
+    ).trim();
 
-    if (!receipt) {
+    if (!receipt || !isValid32ByteHex(receipt)) {
       return NextResponse.json(
-        { error: 'Missing ballot receipt token, nullifier, or commitment hash.' },
+        {
+          error:
+            'Invalid ballot receipt format. Expected a 32-byte (64 hex character) nullifier, commitment, or extrinsic hash.',
+        },
         { status: 400 }
       );
     }

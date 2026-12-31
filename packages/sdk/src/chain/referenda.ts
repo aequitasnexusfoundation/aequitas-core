@@ -1,11 +1,13 @@
 /**
  * HAO Governance Protocol - Referenda Pallet SDK Implementation
  * Package: @aequitas-nexus-foundation/sdk (`packages/sdk/src/chain/referenda.ts`)
+ *
+ * Compatible with runtime `spec_version: 105` / `transaction_version: 2`.
+ * Fails closed on missing signers or malformed 32-byte hashes and unsubscribes all RPC listeners.
  */
 
-import { ApiPromise } from '@polkadot/api';
 import { Keyring } from '@polkadot/keyring';
-import { getPolkadotApi } from './haoRegistry';
+import { getPolkadotApi, requireSignerUri, validate32ByteHex } from './haoRegistry';
 
 export interface CreateReferendumParams {
   haoId: number;
@@ -29,7 +31,14 @@ export interface CreateReferendumResult {
 export interface CastPublicVoteParams {
   referendumId: number;
   vote: boolean;
-  weight?: number;
+  signerUri: string;
+  rpcUrl?: string;
+}
+
+export interface CastPublicVoteForParams {
+  referendumId: number;
+  voterAddress: string;
+  vote: boolean;
   signerUri?: string;
   rpcUrl?: string;
 }
@@ -78,34 +87,24 @@ export interface CommitDelegateBallotParams {
   masterReferendumId: number;
   subHaoId: number;
   delegateBallotHash: string; // 32-byte hex
-  votingWeight: number; // Scaled integer (e.g., weight * 100 for 2-decimal precision)
+  votingWeight: number;
   isCompliant: boolean;
   signerUri?: string;
   rpcUrl?: string;
 }
 
-/** Formats a 32-byte hex string (with 0x prefix and padded if necessary) */
-function format32ByteHex(hash: string): string {
-  let clean = hash.startsWith('0x') ? hash.slice(2) : hash;
-  if (clean.length < 64) {
-    clean = clean.padEnd(64, '0');
-  } else if (clean.length > 64) {
-    clean = clean.slice(0, 64);
-  }
-  return '0x' + clean;
-}
-
 /**
- * Submits `haoReferenda.createReferendum` extrinsic to the Polkadot runtime node.
+ * Submits `haoReferenda.createReferendum` extrinsic to the Substrate runtime node.
  */
-export async function createReferendumOnChain(params: CreateReferendumParams): Promise<CreateReferendumResult> {
+export async function createReferendumOnChain(
+  params: CreateReferendumParams
+): Promise<CreateReferendumResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
-
-  const formattedPreimage = format32ByteHex(params.preimageHash);
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
+  const formattedPreimage = validate32ByteHex(params.preimageHash, 'preimageHash');
 
   const tx = api.tx.haoReferenda.createReferendum(
     params.haoId,
@@ -116,17 +115,31 @@ export async function createReferendumOnChain(params: CreateReferendumParams): P
   );
 
   return new Promise<CreateReferendumResult>((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain createReferendum transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, ({ status, events, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
@@ -163,38 +176,58 @@ export async function createReferendumOnChain(params: CreateReferendumParams): P
             });
           });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
 /**
- * Cast a standard public vote on-chain.
+ * Cast a standard public vote directly from the voter's own account (`spec_version >= 105`).
+ * Voting weight is derived strictly on-chain from `HaoCredentials` and `Parcels`.
  */
-export async function castPublicVoteOnChain(params: CastPublicVoteParams): Promise<{ txHash: string; blockHash: string }> {
+export async function castPublicVoteOnChain(
+  params: CastPublicVoteParams
+): Promise<{ txHash: string; blockHash: string }> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
-  const weight = params.weight ?? 1;
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri, []));
 
-  const tx = api.tx.haoReferenda.castPublicVote(params.referendumId, params.vote, weight);
+  const tx = api.tx.haoReferenda.castPublicVote(params.referendumId, params.vote);
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain castPublicVote transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
@@ -205,47 +238,137 @@ export async function castPublicVoteOnChain(params: CastPublicVoteParams): Promi
           blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
         });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
 /**
- * Cast a secret ballot commitment and nullifier on-chain.
+ * Gasless sponsored public vote cast on behalf of `voterAddress` by `sys_hao_admin` / `HaoRelayer`.
  */
-export async function castSecretBallotOnChain(params: CastSecretBallotParams): Promise<{ txHash: string; blockHash: string; blockNumber?: number }> {
+export async function castPublicVoteForOnChain(
+  params: CastPublicVoteForParams
+): Promise<{ txHash: string; blockHash: string }> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
-  const formattedNullifier = format32ByteHex(params.nullifier);
-  const formattedCommitment = format32ByteHex(params.commitment);
-
-  const tx = api.tx.haoReferenda.castSecretBallot(params.referendumId, formattedNullifier, formattedCommitment);
+  const tx = api.tx.haoReferenda.castPublicVoteFor(
+    params.referendumId,
+    params.voterAddress,
+    params.vote
+  );
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('On-chain castPublicVoteFor transaction timed out after 15000ms.'));
+    }, 15000);
+
+    tx.signAndSend(signer, ({ status, dispatchError }) => {
+      if (status.isInBlock || status.isFinalized) {
+        cleanup();
+        if (dispatchError) {
+          if (dispatchError.isModule) {
+            const decoded = api.registry.findMetaError(dispatchError.asModule);
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
+          } else {
+            reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
+          }
+          return;
+        }
+        resolve({
+          txHash: tx.hash.toHex(),
+          blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
+        });
+      }
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
+  });
+}
+
+/**
+ * Cast a secret ballot commitment and nullifier on-chain (authorized relayer / `sys_hao_admin`).
+ */
+export async function castSecretBallotOnChain(
+  params: CastSecretBallotParams
+): Promise<{ txHash: string; blockHash: string; blockNumber?: number }> {
+  const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
+  const api = await getPolkadotApi(rpcUrl);
+
+  const keyring = new Keyring({ type: 'sr25519' });
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
+
+  const formattedNullifier = validate32ByteHex(params.nullifier, 'nullifier');
+  const formattedCommitment = validate32ByteHex(params.commitment, 'commitment');
+
+  const tx = api.tx.haoReferenda.castSecretBallot(
+    params.referendumId,
+    formattedNullifier,
+    formattedCommitment
+  );
+
+  return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain castSecretBallot transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
           return;
         }
         const blockHash = status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex();
-        api.rpc.chain.getHeader(blockHash)
+        api.rpc.chain
+          .getHeader(blockHash)
           .then((header) => {
             resolve({
               txHash: tx.hash.toHex(),
@@ -254,23 +377,22 @@ export async function castSecretBallotOnChain(params: CastSecretBallotParams): P
             });
           })
           .catch(() => {
-            resolve({
-              txHash: tx.hash.toHex(),
-              blockHash,
-            });
+            resolve({ txHash: tx.hash.toHex(), blockHash });
           });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
 /**
- * Certify the final result of a referendum on-chain via `haoReferenda.certifyReferendum`.
- * Transitions on-chain status to Certified (passed=true) or Rejected (passed=false)
- * and emits `HaoReferenda.ReferendumCertified`.
+ * Certify the final result of a closed/expired referendum on-chain.
  */
 export async function certifyReferendumOnChain(
   params: CertifyReferendumParams
@@ -279,7 +401,7 @@ export async function certifyReferendumOnChain(
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || process.env.ADMIN_SIGNER_URI || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
   const tx = api.tx.haoReferenda.certifyReferendum(
     params.referendumId,
@@ -290,24 +412,39 @@ export async function certifyReferendumOnChain(
   );
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain certifyReferendum transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
           return;
         }
         const blockHash = status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex();
-        api.rpc.chain.getHeader(blockHash)
+        api.rpc.chain
+          .getHeader(blockHash)
           .then((header) => {
             resolve({
               txHash: tx.hash.toHex(),
@@ -316,23 +453,27 @@ export async function certifyReferendumOnChain(
             });
           })
           .catch(() => {
-            resolve({
-              txHash: tx.hash.toHex(),
-              blockHash,
-            });
+            resolve({ txHash: tx.hash.toHex(), blockHash });
           });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
 /**
  * Query referendum status and details from chain storage.
  */
-export async function getReferendumOnChain(referendumId: number, rpcUrl = 'ws://127.0.0.1:9944'): Promise<any> {
+export async function getReferendumOnChain(
+  referendumId: number,
+  rpcUrl = 'ws://127.0.0.1:9944'
+): Promise<any> {
   const api = await getPolkadotApi(rpcUrl);
   const raw = await api.query.haoReferenda.referenda(referendumId);
   return (raw as any).toHuman();
@@ -341,12 +482,14 @@ export async function getReferendumOnChain(referendumId: number, rpcUrl = 'ws://
 /**
  * Sets a single governance track configuration on-chain.
  */
-export async function setTrackConfigOnChain(params: SetTrackConfigParams): Promise<{ txHash: string; blockHash: string }> {
+export async function setTrackConfigOnChain(
+  params: SetTrackConfigParams
+): Promise<{ txHash: string; blockHash: string }> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
   const tx = api.tx.haoReferenda.setTrackConfig(
     params.haoId,
@@ -359,17 +502,31 @@ export async function setTrackConfigOnChain(params: SetTrackConfigParams): Promi
   );
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain setTrackConfig transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
@@ -380,10 +537,14 @@ export async function setTrackConfigOnChain(params: SetTrackConfigParams): Promi
           blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
         });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
@@ -413,68 +574,97 @@ export async function batchSetTrackConfigsOnChain(params: BatchSetTrackConfigsPa
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
-  let nextNonce = (await api.rpc.system.accountNextIndex(signer.address)).toNumber();
-  const promises: Promise<{ txHash: string; blockHash: string }>[] = [];
+  try {
+    let nextNonce = (await api.rpc.system.accountNextIndex(signer.address)).toNumber();
+    const promises: Promise<{ txHash: string; blockHash: string }>[] = [];
 
-  for (const t of params.tracks) {
-    const nonce = nextNonce++;
-    const tx = api.tx.haoReferenda.setTrackConfig(
-      params.haoId,
-      t.trackId,
-      t.name,
-      t.minQuorumPpm,
-      t.minApprovalPpm,
-      t.votingPeriodBlocks,
-      t.privacyMode
-    );
+    for (const t of params.tracks) {
+      const nonce = nextNonce++;
+      const tx = api.tx.haoReferenda.setTrackConfig(
+        params.haoId,
+        t.trackId,
+        t.name,
+        t.minQuorumPpm,
+        t.minApprovalPpm,
+        t.votingPeriodBlocks,
+        t.privacyMode
+      );
 
-    promises.push(
-      new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          reject(new Error(`On-chain setTrackConfig for track ${t.trackId} timed out after 20000ms.`));
-        }, 20000);
-
-        tx.signAndSend(signer, { nonce }, ({ status, dispatchError }) => {
-          if (status.isInBlock || status.isFinalized) {
+      promises.push(
+        new Promise((resolve, reject) => {
+          let unsub: (() => void) | undefined;
+          const cleanup = () => {
             clearTimeout(timer);
-            if (dispatchError) {
-              if (dispatchError.isModule) {
-                const decoded = api.registry.findMetaError(dispatchError.asModule);
-                reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
-              } else {
-                reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
-              }
-              return;
+            if (unsub) {
+              try {
+                unsub();
+              } catch {}
+              unsub = undefined;
             }
-            resolve({
-              txHash: tx.hash.toHex(),
-              blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
+          };
+          const timer = setTimeout(() => {
+            cleanup();
+            reject(
+              new Error(`On-chain setTrackConfig for track ${t.trackId} timed out after 20000ms.`)
+            );
+          }, 20000);
+
+          tx.signAndSend(signer, { nonce }, ({ status, dispatchError }) => {
+            if (status.isInBlock || status.isFinalized) {
+              cleanup();
+              if (dispatchError) {
+                if (dispatchError.isModule) {
+                  const decoded = api.registry.findMetaError(dispatchError.asModule);
+                  reject(
+                    new Error(
+                      `On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`
+                    )
+                  );
+                } else {
+                  reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
+                }
+                return;
+              }
+              resolve({
+                txHash: tx.hash.toHex(),
+                blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
+              });
+            }
+          })
+            .then((u) => {
+              unsub = u;
+            })
+            .catch((err) => {
+              cleanup();
+              reject(err);
             });
-          }
-        }).catch((err) => {
-          clearTimeout(timer);
-          reject(err);
-        });
-      })
-    );
+        })
+      );
+    }
+
+    const results = await Promise.all(promises);
+    const lastResult = results[results.length - 1] || { txHash: '0x', blockHash: '0x' };
+
+    return {
+      txHash: lastResult.txHash,
+      blockHash: lastResult.blockHash,
+      count: results.length,
+    };
+  } finally {
+    keyring.removePair(signer.address);
   }
-
-  const results = await Promise.all(promises);
-  const lastResult = results[results.length - 1] || { txHash: '0x', blockHash: '0x' };
-
-  return {
-    txHash: lastResult.txHash,
-    blockHash: lastResult.blockHash,
-    count: results.length,
-  };
 }
 
 /**
  * Query a specific governance track configuration from chain storage.
  */
-export async function queryTrackConfigFromChain(haoId: number, trackId: number, rpcUrl = 'ws://127.0.0.1:9944'): Promise<any> {
+export async function queryTrackConfigFromChain(
+  haoId: number,
+  trackId: number,
+  rpcUrl = 'ws://127.0.0.1:9944'
+): Promise<any> {
   const api = await getPolkadotApi(rpcUrl);
   const raw = await api.query.haoReferenda.trackConfigs(haoId, trackId);
   return (raw as any).toHuman();
@@ -483,7 +673,10 @@ export async function queryTrackConfigFromChain(haoId: number, trackId: number, 
 /**
  * Queries all governance tracks (1 through 7) registered for an association on-chain.
  */
-export async function queryAllTrackConfigsFromChain(haoId: number, rpcUrl = 'ws://127.0.0.1:9944'): Promise<any[]> {
+export async function queryAllTrackConfigsFromChain(
+  haoId: number,
+  rpcUrl = 'ws://127.0.0.1:9944'
+): Promise<any[]> {
   const api = await getPolkadotApi(rpcUrl);
   const tracks: any[] = [];
   for (let trackId = 1; trackId <= 7; trackId++) {
@@ -508,9 +701,9 @@ export async function anchorDelegateInstructionOnChain(
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
+  const manifestHex = validate32ByteHex(params.instructionManifestHash, 'instructionManifestHash');
 
-  const manifestHex = format32ByteHex(params.instructionManifestHash);
   const tx = api.tx.haoReferenda.anchorDelegateInstruction(
     params.masterReferendumId,
     params.subHaoId,
@@ -520,17 +713,31 @@ export async function anchorDelegateInstructionOnChain(
   );
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain anchorDelegateInstruction transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, async ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
@@ -544,10 +751,14 @@ export async function anchorDelegateInstructionOnChain(
         } catch {}
         resolve({ txHash: tx.hash.toHex(), blockHash, blockNumber });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
@@ -561,9 +772,9 @@ export async function commitDelegateBallotOnChain(
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
+  const ballotHex = validate32ByteHex(params.delegateBallotHash, 'delegateBallotHash');
 
-  const ballotHex = format32ByteHex(params.delegateBallotHash);
   const tx = api.tx.haoReferenda.commitDelegateBallot(
     params.masterReferendumId,
     params.subHaoId,
@@ -573,17 +784,31 @@ export async function commitDelegateBallotOnChain(
   );
 
   return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('On-chain commitDelegateBallot transaction timed out after 15000ms.'));
     }, 15000);
 
     tx.signAndSend(signer, async ({ status, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
-        clearTimeout(timer);
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
-            reject(new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`));
+            reject(
+              new Error(`On-chain error: ${decoded.section}.${decoded.name} - ${decoded.docs.join(' ')}`)
+            );
           } else {
             reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
           }
@@ -597,10 +822,14 @@ export async function commitDelegateBallotOnChain(
         } catch {}
         resolve({ txHash: tx.hash.toHex(), blockHash, blockNumber });
       }
-    }).catch((err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
@@ -629,4 +858,3 @@ export async function getMasterDelegateBallotFromChain(
   const raw = await api.query.haoReferenda.masterDelegateBallots(masterReferendumId, subHaoId);
   return (raw as any).isSome ? (raw as any).toHuman() : null;
 }
-

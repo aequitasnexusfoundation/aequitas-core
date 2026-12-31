@@ -85,6 +85,7 @@ jobs:
           secrets: |
             POLKADOT_RPC_URL=anf-polkadot-rpc-url:latest
             INDEXER_SECRET=anf-indexer-secret:latest
+            EXPLORER_ORIGIN_SECRET=anf-explorer-origin-secret:latest
           flags: |
             --service-account=anf-explorer-runner@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
             --allow-unauthenticated

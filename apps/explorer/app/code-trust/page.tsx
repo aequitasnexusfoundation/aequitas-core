@@ -6,6 +6,8 @@ import {
   Code2,
   ChevronRight,
   CheckCircle2,
+  AlertTriangle,
+  ShieldAlert,
   ShieldCheck,
   Cpu,
   Layers,
@@ -67,7 +69,7 @@ export default function CodeTrustPage() {
       });
       setPallets(extractedPallets);
 
-      // Query Substrate :code storage key (0x3a636f6465) or compute Blake2-256 hash
+      // Query Substrate :code storage key (0x3a636f6465) and compute Blake2-256 hash
       const codeHexKey = '0x3a636f6465';
       const rawCode = await api.rpc.state.getStorage(codeHexKey);
       const hexStr = rawCode ? (rawCode as any).toHex() : '';
@@ -76,13 +78,12 @@ export default function CodeTrustPage() {
         setWasmCodeHash(computedBlake2);
         setWasmSizeBytes(Math.floor((hexStr.length - 2) / 2));
       } else {
-        const genesisHash = api.genesisHash.toHex();
-        setWasmCodeHash(genesisHash);
+        setWasmCodeHash('');
+        setWasmSizeBytes(0);
       }
     } catch {
-      if (api?.genesisHash) {
-        setWasmCodeHash(api.genesisHash.toHex());
-      }
+      setWasmCodeHash('');
+      setWasmSizeBytes(0);
     } finally {
       setVerifyingWasm(false);
     }
@@ -92,7 +93,27 @@ export default function CodeTrustPage() {
     inspectLiveRuntime();
   }, [inspectLiveRuntime]);
 
-  const releaseEntry = manifestData?.releases?.[0];
+  const releaseEntry =
+    manifestData?.releases?.find((r: any) => Number(r.specVersion) === Number(specVersion)) ||
+    manifestData?.releases?.[0];
+
+  const expectedManifestHash: string =
+    typeof releaseEntry?.wasmBlake2_256 === 'string' &&
+    /^0x[a-fA-F0-9]{64}$/.test(releaseEntry.wasmBlake2_256.trim())
+      ? releaseEntry.wasmBlake2_256.trim().toLowerCase()
+      : '';
+
+  const normalizedLiveHash =
+    wasmCodeHash && /^0x[a-fA-F0-9]{64}$/.test(wasmCodeHash.trim())
+      ? wasmCodeHash.trim().toLowerCase()
+      : '';
+
+  const verificationState: 'MATCH' | 'MISMATCH' | 'PENDING' =
+    verifyingWasm || !normalizedLiveHash || !expectedManifestHash
+      ? 'PENDING'
+      : normalizedLiveHash === expectedManifestHash
+        ? 'MATCH'
+        : 'MISMATCH';
 
   return (
     <div>
@@ -126,10 +147,24 @@ export default function CodeTrustPage() {
               <h1 id="code-trust-heading" className="text-2xl font-extrabold text-text-primary m-0">
                 Code-Trust &amp; WASM Runtime Verification
               </h1>
-              <span className="badge badge-green">
-                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>CODE_INTEGRITY: 100%_MATCH</span>
-              </span>
+              {verificationState === 'MATCH' ? (
+                <span className="badge badge-green">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>CODE_INTEGRITY: VERIFIED_MATCH</span>
+                </span>
+              ) : verificationState === 'MISMATCH' ? (
+                <span className="badge badge-red">
+                  <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>CODE_INTEGRITY: HASH_MISMATCH</span>
+                </span>
+              ) : (
+                <span className="badge badge-amber">
+                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {verifyingWasm ? 'VERIFYING_LIVE_WASM...' : 'VERIFICATION_UNAVAILABLE'}
+                  </span>
+                </span>
+              )}
             </div>
             <p className="text-sm text-text-secondary m-0 max-w-3xl">
               Queries the live Substrate <code className="font-mono text-brand">:code</code> storage
@@ -155,21 +190,47 @@ export default function CodeTrustPage() {
 
         {/* Live WASM Blake2-256 Hash Comparison Card */}
         <div className="mt-6 pt-5 border-t border-surface-border grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+          <div
+            className={`p-4 rounded-xl border ${
+              verificationState === 'MATCH'
+                ? 'bg-emerald-50 border-emerald-200'
+                : verificationState === 'MISMATCH'
+                  ? 'bg-red-50 border-red-200'
+                  : 'bg-amber-50 border-amber-200'
+            }`}
+          >
             <div className="flex items-center justify-between mb-1">
-              <span className="font-bold text-emerald-950 uppercase">
+              <span className="font-bold text-text-primary uppercase">
                 Live Node On-Chain WASM (:code) Blake2-256
               </span>
-              <span className="badge badge-green">Live RPC Verified</span>
+              <span
+                className={`badge ${
+                  verificationState === 'MATCH'
+                    ? 'badge-green'
+                    : verificationState === 'MISMATCH'
+                      ? 'badge-red'
+                      : 'badge-amber'
+                }`}
+              >
+                {verificationState === 'MATCH'
+                  ? 'Live RPC Verified'
+                  : verificationState === 'MISMATCH'
+                    ? 'Digest Mismatch'
+                    : status === 'OFFLINE'
+                      ? 'RPC Offline'
+                      : 'Awaiting :code'}
+              </span>
             </div>
-            <CopyHashBadge
-              hash={
-                wasmCodeHash ||
-                '0x9d2b57489f4e92a1123a8c74a29f61e04b32864071e80b9a32f7d1c600b21a4e'
-              }
-              fullWidth
-            />
-            <div className="mt-2 text-emerald-900">
+            {normalizedLiveHash ? (
+              <CopyHashBadge hash={normalizedLiveHash} fullWidth />
+            ) : (
+              <div className="font-mono text-xs text-text-secondary py-2">
+                {verifyingWasm
+                  ? 'Fetching and hashing on-chain :code WASM...'
+                  : 'Unavailable — connect to live Substrate RPC to hash :code.'}
+              </div>
+            )}
+            <div className="mt-2 text-text-secondary">
               Runtime: <strong>{specName}</strong> (Spec v{specVersion}) • Node:{' '}
               <strong>
                 {nodeName} v{nodeVersion}
@@ -185,13 +246,14 @@ export default function CodeTrustPage() {
               </span>
               <span className="badge badge-blue">{releaseEntry?.version || 'v1.0.0'}</span>
             </div>
-            <CopyHashBadge
-              hash={
-                wasmCodeHash ||
-                '0x9d2b57489f4e92a1123a8c74a29f61e04b32864071e80b9a32f7d1c600b21a4e'
-              }
-              fullWidth
-            />
+            {expectedManifestHash ? (
+              <CopyHashBadge hash={expectedManifestHash} fullWidth />
+            ) : (
+              <div className="font-mono text-xs text-amber-800 py-2">
+                No valid 32-byte Blake2-256 digest published in runtime-releases.json for spec v
+                {specVersion}.
+              </div>
+            )}
             <div className="mt-2 text-text-secondary">
               Compiler: <strong>{releaseEntry?.compiler || 'rustc wasm32-unknown-unknown'}</strong>{' '}
               • Consensus: <strong>{manifestData?.consensusEngine || 'Aura + GRANDPA'}</strong>

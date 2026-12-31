@@ -1,8 +1,6 @@
 import { ApiPromise, WsProvider } from '@polkadot/api';
 import { Keyring } from '@polkadot/keyring';
 
-export const DEFAULT_SYS_HAO_ADMIN = '5F3QVbS78a4aTYLiRAD8N3czjqVoNyV42L19CXyhqUMCh4Ch';
-
 export interface RegisterHaoParams {
   name: string;
   jurisdictionTag: 'FloridaCh720' | 'FloridaCh718' | 'GenericUS';
@@ -22,54 +20,91 @@ export interface RegisterHaoResult {
   sysHaoAdmin?: string;
 }
 
-/** Formats a 32-byte hex string (with 0x prefix and padded if necessary) */
-function format32ByteHex(hash: string): string {
-  let clean = hash.startsWith('0x') ? hash.slice(2) : hash;
-  if (clean.length < 64) {
-    clean = clean.padEnd(64, '0');
-  } else if (clean.length > 64) {
-    clean = clean.slice(0, 64);
+/**
+ * Strictly validates a 32-byte hex digest (64 hex chars, optional 0x prefix).
+ * Fails closed instead of silently truncating or zero-padding malformed hashes.
+ */
+export function validate32ByteHex(hash: string, fieldName = 'hash'): string {
+  const clean = (hash || '').trim();
+  const match = clean.match(/^(?:0x)?([a-fA-F0-9]{64})$/);
+  if (!match) {
+    throw new Error(
+      `Invalid 32-byte hex value for ${fieldName}: expected 64 hex characters (optional 0x prefix).`
+    );
   }
-  return '0x' + clean;
+  return `0x${match[1].toLowerCase()}`;
 }
 
-let cachedApi: ApiPromise | null = null;
-let cachedRpcUrl: string | null = null;
+/**
+ * Resolves a Substrate signer URI fail-closed. Never defaults to `//Alice`.
+ */
+export function requireSignerUri(
+  explicitUri?: string,
+  envVarNames: string[] = ['RELAYER_SIGNER_URI', 'ADMIN_SIGNER_URI']
+): string {
+  if (explicitUri && explicitUri.trim().length > 0) {
+    return explicitUri.trim();
+  }
+  for (const name of envVarNames) {
+    const val = process.env[name]?.trim();
+    if (val && val.length > 0) {
+      return val;
+    }
+  }
+  throw new Error(
+    `Missing Substrate signer URI. Pass signerUri explicitly or set one of: ${envVarNames.join(', ')}.`
+  );
+}
+
+const apiPool = new Map<string, Promise<ApiPromise>>();
 
 export async function getPolkadotApi(
   rpcUrl = process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944',
   timeoutMs = 25000
 ): Promise<ApiPromise> {
-  if (cachedApi && cachedRpcUrl === rpcUrl && cachedApi.isConnected) {
-    return cachedApi;
+  const existing = apiPool.get(rpcUrl);
+  if (existing) {
+    try {
+      const resolved = await existing;
+      if (resolved.isConnected) {
+        return resolved;
+      }
+    } catch {
+      // fall through and reconnect
+    }
+    apiPool.delete(rpcUrl);
   }
+
   const provider = new WsProvider(rpcUrl);
   const connectPromise = ApiPromise.create({ provider, noInitWarn: true });
   const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(
-      () => reject(new Error(`Connection to Substrate RPC (${rpcUrl}) timed out after ${timeoutMs}ms.`)),
-      timeoutMs
-    )
+    setTimeout(() => {
+      provider.disconnect().catch(() => {});
+      reject(new Error(`Connection to Substrate RPC (${rpcUrl}) timed out after ${timeoutMs}ms.`));
+    }, timeoutMs)
   );
 
-  cachedApi = await Promise.race([connectPromise, timeoutPromise]);
-  cachedRpcUrl = rpcUrl;
-  return cachedApi;
+  const guarded = Promise.race([connectPromise, timeoutPromise]).catch((err) => {
+    apiPool.delete(rpcUrl);
+    throw err;
+  });
+  apiPool.set(rpcUrl, guarded);
+  return guarded;
 }
 
 /**
- * Submits `haoRegistry.registerAssociation` extrinsic to the Polkadot runtime node.
+ * Submits `haoRegistry.registerAssociation` extrinsic to the Substrate runtime node.
  */
 export async function registerHaoOnChain(params: RegisterHaoParams): Promise<RegisterHaoResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
-  const formattedBylaws = format32ByteHex(params.bylawsHash);
-  const formattedCcr = format32ByteHex(params.ccrHash);
-  const adminAddress = params.sysHaoAdmin || DEFAULT_SYS_HAO_ADMIN;
+  const formattedBylaws = validate32ByteHex(params.bylawsHash, 'bylawsHash');
+  const formattedCcr = validate32ByteHex(params.ccrHash, 'ccrHash');
+  const adminAddress = params.sysHaoAdmin?.trim() || null;
 
   const tx = api.tx.haoRegistry.registerAssociation(
     params.name,
@@ -81,8 +116,20 @@ export async function registerHaoOnChain(params: RegisterHaoParams): Promise<Reg
   );
 
   return new Promise<RegisterHaoResult>((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
+
     tx.signAndSend(signer, ({ status, events, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
@@ -93,9 +140,8 @@ export async function registerHaoOnChain(params: RegisterHaoParams): Promise<Reg
           return;
         }
 
-        // Look for AssociationRegistered event
         let registeredHaoId = 1;
-        let eventAdmin = adminAddress;
+        let eventAdmin = adminAddress || signer.address;
         for (const { event } of events) {
           if (event.section === 'haoRegistry' && event.method === 'AssociationRegistered') {
             const data = event.data.toHuman() as any;
@@ -117,7 +163,14 @@ export async function registerHaoOnChain(params: RegisterHaoParams): Promise<Reg
           sysHaoAdmin: eventAdmin,
         });
       }
-    }).catch(reject);
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 
@@ -128,7 +181,6 @@ export interface UpdateHaoParams {
   bylawsHash?: string;
   ccrHash?: string;
   totalParcels?: number;
-  sysHaoAdmin?: string;
   signerUri?: string;
   rpcUrl?: string;
 }
@@ -142,24 +194,31 @@ export interface UpdateHaoResult {
 }
 
 /**
- * Submits `haoRegistry.updateAssociation` extrinsic to the Polkadot runtime node.
+ * Submits `haoRegistry.updateAssociation` extrinsic (spec_version >= 105; admin rotation
+ * uses dedicated 2-step `proposeSysHaoAdminOnChain` / `acceptSysHaoAdminOnChain`).
  */
 export async function updateHaoOnChain(params: UpdateHaoParams): Promise<UpdateHaoResult> {
   const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
   const api = await getPolkadotApi(rpcUrl);
 
   if (!api.tx.haoRegistry || typeof api.tx.haoRegistry.updateAssociation !== 'function') {
-    throw new Error('On-chain pallet haoRegistry does not support updateAssociation extrinsic. Please rebuild and restart the node.');
+    throw new Error('On-chain pallet haoRegistry does not support updateAssociation extrinsic.');
   }
 
   const keyring = new Keyring({ type: 'sr25519' });
-  const signer = keyring.addFromUri(params.signerUri || '//Alice');
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
 
-  const formattedBylaws = params.bylawsHash && params.bylawsHash.trim() !== '' ? format32ByteHex(params.bylawsHash) : null;
-  const formattedCcr = params.ccrHash && params.ccrHash.trim() !== '' ? format32ByteHex(params.ccrHash) : null;
+  const formattedBylaws =
+    params.bylawsHash && params.bylawsHash.trim() !== ''
+      ? validate32ByteHex(params.bylawsHash, 'bylawsHash')
+      : null;
+  const formattedCcr =
+    params.ccrHash && params.ccrHash.trim() !== ''
+      ? validate32ByteHex(params.ccrHash, 'ccrHash')
+      : null;
   const formattedName = params.name && params.name.trim() !== '' ? params.name.trim() : null;
-  const formattedParcels = params.totalParcels && Number(params.totalParcels) > 0 ? Number(params.totalParcels) : null;
-  const newAdmin = params.sysHaoAdmin && params.sysHaoAdmin.trim() !== '' ? params.sysHaoAdmin.trim() : null;
+  const formattedParcels =
+    params.totalParcels && Number(params.totalParcels) > 0 ? Number(params.totalParcels) : null;
 
   const tx = api.tx.haoRegistry.updateAssociation(
     params.haoId,
@@ -167,13 +226,24 @@ export async function updateHaoOnChain(params: UpdateHaoParams): Promise<UpdateH
     params.jurisdictionTag ?? null,
     formattedBylaws,
     formattedCcr,
-    formattedParcels,
-    newAdmin
+    formattedParcels
   );
 
   return new Promise<UpdateHaoResult>((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
+
     tx.signAndSend(signer, ({ status, events, dispatchError }) => {
       if (status.isInBlock || status.isFinalized) {
+        cleanup();
         if (dispatchError) {
           if (dispatchError.isModule) {
             const decoded = api.registry.findMetaError(dispatchError.asModule);
@@ -184,7 +254,7 @@ export async function updateHaoOnChain(params: UpdateHaoParams): Promise<UpdateH
           return;
         }
 
-        let updatedAdmin = newAdmin || undefined;
+        let updatedAdmin: string | undefined;
         for (const { event } of events) {
           if (event.section === 'haoRegistry' && event.method === 'AssociationUpdated') {
             const data = event.data.toHuman() as any;
@@ -203,7 +273,111 @@ export async function updateHaoOnChain(params: UpdateHaoParams): Promise<UpdateH
           sysHaoAdmin: updatedAdmin,
         });
       }
-    }).catch(reject);
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
+  });
+}
+
+/**
+ * Step 1 of 2-step `sys_hao_admin` transfer (`haoRegistry.proposeSysHaoAdmin`).
+ */
+export async function proposeSysHaoAdminOnChain(params: {
+  haoId: number;
+  newAdmin: string;
+  signerUri?: string;
+  rpcUrl?: string;
+}): Promise<{ txHash: string; blockHash: string }> {
+  const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
+  const api = await getPolkadotApi(rpcUrl);
+  const keyring = new Keyring({ type: 'sr25519' });
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri));
+  const tx = api.tx.haoRegistry.proposeSysHaoAdmin(params.haoId, params.newAdmin);
+
+  return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
+    tx.signAndSend(signer, ({ status, dispatchError }) => {
+      if (status.isInBlock || status.isFinalized) {
+        cleanup();
+        if (dispatchError) {
+          reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
+          return;
+        }
+        resolve({
+          txHash: tx.hash.toHex(),
+          blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
+        });
+      }
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
+  });
+}
+
+/**
+ * Step 2 of 2-step `sys_hao_admin` transfer (`haoRegistry.acceptSysHaoAdmin`).
+ */
+export async function acceptSysHaoAdminOnChain(params: {
+  haoId: number;
+  signerUri: string;
+  rpcUrl?: string;
+}): Promise<{ txHash: string; blockHash: string }> {
+  const rpcUrl = params.rpcUrl || process.env.POLKADOT_RPC_URL || 'ws://127.0.0.1:9944';
+  const api = await getPolkadotApi(rpcUrl);
+  const keyring = new Keyring({ type: 'sr25519' });
+  const signer = keyring.addFromUri(requireSignerUri(params.signerUri, []));
+  const tx = api.tx.haoRegistry.acceptSysHaoAdmin(params.haoId);
+
+  return new Promise((resolve, reject) => {
+    let unsub: (() => void) | undefined;
+    const cleanup = () => {
+      if (unsub) {
+        try {
+          unsub();
+        } catch {}
+        unsub = undefined;
+      }
+      keyring.removePair(signer.address);
+    };
+    tx.signAndSend(signer, ({ status, dispatchError }) => {
+      if (status.isInBlock || status.isFinalized) {
+        cleanup();
+        if (dispatchError) {
+          reject(new Error(`On-chain dispatch error: ${dispatchError.toString()}`));
+          return;
+        }
+        resolve({
+          txHash: tx.hash.toHex(),
+          blockHash: status.isInBlock ? status.asInBlock.toHex() : status.asFinalized.toHex(),
+        });
+      }
+    })
+      .then((u) => {
+        unsub = u;
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 }
 

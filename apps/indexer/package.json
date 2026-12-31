@@ -9,11 +9,11 @@
     "build": "rm -rf lib && tsc",
     "codegen": "squid-typeorm-codegen",
     "typegen": "squid-substrate-typegen ./typegen.json",
-    "db:migrate": "NODE_TLS_REJECT_UNAUTHORIZED=0 squid-typeorm-migration apply",
-    "db:create-migration": "NODE_TLS_REJECT_UNAUTHORIZED=0 squid-typeorm-migration generate",
-    "process": "NODE_TLS_REJECT_UNAUTHORIZED=0 node --dns-result-order=ipv4first --require=dotenv/config lib/main.js",
+    "db:migrate": "squid-typeorm-migration apply",
+    "db:create-migration": "squid-typeorm-migration generate",
+    "process": "node --dns-result-order=ipv4first --require=dotenv/config lib/main.js",
     "process:watch": "bash scripts/run-processor-watch.sh",
-    "serve": "NODE_TLS_REJECT_UNAUTHORIZED=0 squid-graphql-server --sql-statement-timeout 5000 --max-root-fields 10 --max-response-size 1000 --max-request-size 64 --dumb-cache in-memory --dumb-cache-ttl 3000",
+    "serve": "squid-graphql-server --sql-statement-timeout 5000 --max-root-fields 10 --max-response-size 1000 --max-request-size 64 --dumb-cache in-memory --dumb-cache-ttl 3000",
     "serve:watch": "bash scripts/run-graphql-watch.sh"
   },
   "dependencies": {

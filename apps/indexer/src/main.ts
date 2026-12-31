@@ -19,6 +19,9 @@ import {
 } from './model'
 
 const dbSchema = process.env.DB_SCHEMA || 'squid'
+if (!/^[a-z_][a-z0-9_]{0,62}$/.test(dbSchema)) {
+  throw new Error(`[Indexer] Invalid DB_SCHEMA identifier: "${dbSchema}"`)
+}
 
 function parseString(val: any): string {
   if (val === null || val === undefined) return ''
@@ -76,8 +79,20 @@ async function syncPruneAndForkGuard(rpcUrl: string, dbUrl: string, schema: stri
 
   // 2. Check for chain reset/fork in database status
   try {
-    const cleanDbUrl = dbUrl.replace('sslmode=require', 'sslmode=no-verify')
-    const client = new Client({ connectionString: cleanDbUrl, ssl: { rejectUnauthorized: false } })
+    const useSsl =
+      /sslmode=(require|verify-ca|verify-full)/i.test(dbUrl) ||
+      process.env.DB_SSL === 'true'
+    const client = new Client({
+      connectionString: dbUrl,
+      ...(useSsl
+        ? {
+            ssl: {
+              rejectUnauthorized: true,
+              ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA } : {}),
+            },
+          }
+        : {}),
+    })
     await client.connect()
     try {
       const res = await client.query(`SELECT height, hash FROM ${schema}.status WHERE id = 0 LIMIT 1`)
@@ -108,34 +123,6 @@ async function syncPruneAndForkGuard(rpcUrl: string, dbUrl: string, schema: stri
         } catch (e: any) {
           console.warn('[Indexer] Could not ensure squid_processor status views:', e.message)
         }
-      }
-
-      // Pre-sync known associations from public.associations into squid.association
-      try {
-        await client.query(`
-          INSERT INTO ${schema}.association (id, hao_id, name, jurisdiction, bylaws_hash, ccr_hash, total_parcels, creator, created_at_block, created_at_timestamp)
-          SELECT
-            a."haoId"::text,
-            a."haoId",
-            a.name,
-            COALESCE(a."jurisdictionTag", 'Florida (Ch. 720 / Ch. 718)'),
-            COALESCE(NULLIF(a."bylawsHash", ''), '0x'),
-            COALESCE(NULLIF(a."ccrHash", ''), '0x'),
-            GREATEST(COALESCE(a."totalParcels", 0), (SELECT COUNT(*)::int FROM public.parcels p WHERE p."associationId" = a.id)),
-            '0x0000000000000000000000000000000000000000000000000000000000000000',
-            0,
-            NOW()
-          FROM public.associations a
-          WHERE a."haoId" IS NOT NULL
-          ON CONFLICT (id) DO UPDATE SET
-            name = EXCLUDED.name,
-            jurisdiction = EXCLUDED.jurisdiction,
-            bylaws_hash = CASE WHEN ${schema}.association.bylaws_hash IN ('0x', '') THEN EXCLUDED.bylaws_hash ELSE ${schema}.association.bylaws_hash END,
-            ccr_hash = CASE WHEN ${schema}.association.ccr_hash IN ('0x', '') THEN EXCLUDED.ccr_hash ELSE ${schema}.association.ccr_hash END,
-            total_parcels = GREATEST(${schema}.association.total_parcels, EXCLUDED.total_parcels);
-        `)
-      } catch (e: any) {
-        console.warn('[Indexer] Could not pre-sync public associations:', e.message)
       }
     } finally {
       await client.end()
@@ -540,15 +527,16 @@ async function main() {
           const callerStr = parseAccountId(isArr ? raw[2] : (raw.revokedBy ?? raw.revoked_by))
 
           const credKey = `${haoIdNum}-${credIdBig.toString()}`
-          let cred = credentialsMap.get(credKey)
-          if (!cred) {
-            cred = new Credential({ id: credKey })
+          let cred = credentialsMap.get(credKey) ?? (await ctx.store.get(Credential, credKey))
+          if (cred) {
+            cred.status = 'REVOKED'
+            cred.revokedBy = callerStr
+            cred.revokedAtBlock = blockNumber
+            cred.revokedAtTimestamp = timestamp
+            credentialsMap.set(credKey, cred)
+          } else {
+            console.warn(`[Indexer] CredentialRevoked for unknown credential ${credKey} at block #${blockNumber}; recording state change event only.`)
           }
-          cred.status = 'REVOKED'
-          cred.revokedBy = callerStr
-          cred.revokedAtBlock = blockNumber
-          cred.revokedAtTimestamp = timestamp
-          credentialsMap.set(credKey, cred)
 
           const assoc = await getOrCreateAssociation(haoIdNum)
 

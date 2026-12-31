@@ -23,10 +23,13 @@ import {
   normalizeAssociationNameForHash,
 } from '@/lib/privacy/charterAnonymizer';
 
+// Enforce server-only execution so INDEXER_SECRET and server GraphQL logic never ship to browsers
+if (typeof window !== 'undefined') {
+  throw new Error('explorerGraphql.ts is server-only and must not be imported in client bundles.');
+}
+
 const INDEXER_URL =
-  process.env.INDEXER_GRAPHQL_URL ||
-  process.env.NEXT_PUBLIC_GRAPHQL_ENDPOINT ||
-  'http://127.0.0.1:4350/graphql';
+  process.env.INDEXER_GRAPHQL_URL || 'http://127.0.0.1:4350/graphql';
 
 // ============================================================================
 // Input Validation Allow-Lists & Rate Limiter
@@ -68,8 +71,33 @@ export function clampPagination(
   return { page, limit, offset };
 }
 
-// Simple in-memory sliding-window rate limiter per IP for BFF endpoints
+// Bounded in-memory sliding-window rate limiter per IP for BFF endpoints
+// (Primary edge rate limiting is enforced by Cloudflare WAF.)
+const MAX_RATE_LIMIT_ENTRIES = 10_000;
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+
+/**
+ * Extracts the trusted client IP behind Cloudflare + Cloud Run.
+ * Prefers `cf-connecting-ip` (authenticated via Cloudflare origin lock),
+ * falling back to the rightmost non-empty hop in `x-forwarded-for`.
+ */
+export function getTrustedClientIp(request: Request): string {
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp && cfIp.length <= 64) {
+    return cfIp;
+  }
+  const xff = request.headers.get('x-forwarded-for');
+  if (xff) {
+    const hops = xff
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (hops.length > 0) {
+      return hops[hops.length - 1].slice(0, 64);
+    }
+  }
+  return '127.0.0.1';
+}
 
 export function checkRateLimit(
   clientKey: string,
@@ -79,6 +107,19 @@ export function checkRateLimit(
   const now = Date.now();
   const record = rateLimitStore.get(clientKey);
   if (!record || now > record.resetAt) {
+    if (rateLimitStore.size >= MAX_RATE_LIMIT_ENTRIES) {
+      // Sweep expired entries first; if still full, evict oldest insertion (Map preserves order)
+      for (const [key, val] of rateLimitStore.entries()) {
+        if (now > val.resetAt) {
+          rateLimitStore.delete(key);
+        }
+      }
+      while (rateLimitStore.size >= MAX_RATE_LIMIT_ENTRIES) {
+        const oldestKey = rateLimitStore.keys().next().value;
+        if (oldestKey === undefined) break;
+        rateLimitStore.delete(oldestKey);
+      }
+    }
     rateLimitStore.set(clientKey, { count: 1, resetAt: now + windowMs });
     return { allowed: true, remaining: maxRequests - 1 };
   }
@@ -929,9 +970,9 @@ export async function verifyDocumentHashInIndexer(rawHash: string): Promise<{
       anchoredRecords(
         where: {
           OR: [
-            { documentHash_containsInsensitive: $h1 },
-            { documentHash_containsInsensitive: $h2 },
-            { recordId_containsInsensitive: $h1 }
+            { documentHash_eq: $h1 },
+            { documentHash_eq: $h2 },
+            { recordId_eq: $h1 }
           ]
         },
         orderBy: blockNumber_DESC,
@@ -952,8 +993,8 @@ export async function verifyDocumentHashInIndexer(rawHash: string): Promise<{
       documents(
         where: {
           OR: [
-            { contentHash_containsInsensitive: $h1 },
-            { contentHash_containsInsensitive: $h2 }
+            { contentHash_eq: $h1 },
+            { contentHash_eq: $h2 }
           ]
         },
         orderBy: blockNumber_DESC,
@@ -1037,8 +1078,8 @@ export async function verifyBallotReceiptInIndexer(rawReceipt: string): Promise<
   association: IndexedAssociation | null;
   paperBatches: IndexedAnchoredRecord[];
 }> {
-  const clean = sanitizeSearchTerm(rawReceipt, 128);
-  if (!clean) {
+  const clean = (rawReceipt || '').trim();
+  if (!isValid32ByteHex(clean)) {
     return {
       found: false,
       secretBallot: null,
@@ -1048,18 +1089,19 @@ export async function verifyBallotReceiptInIndexer(rawReceipt: string): Promise<
     };
   }
 
-  const normalized = isValid32ByteHex(clean) ? normalize32ByteHex(clean) : clean;
+  const normalized = normalize32ByteHex(clean);
+  const withoutPrefix = normalized.slice(2);
 
   const query = `
     query VerifyBallotReceipt($token: String!, $raw: String!) {
       secretBallotRecords(
         where: {
           OR: [
-            { nullifier_containsInsensitive: $token },
-            { commitment_containsInsensitive: $token },
-            { nullifier_containsInsensitive: $raw },
-            { commitment_containsInsensitive: $raw },
-            { extrinsicHash_containsInsensitive: $token }
+            { nullifier_eq: $token },
+            { commitment_eq: $token },
+            { nullifier_eq: $raw },
+            { commitment_eq: $raw },
+            { extrinsicHash_eq: $token }
           ]
         },
         orderBy: blockNumber_DESC,
@@ -1092,7 +1134,7 @@ export async function verifyBallotReceiptInIndexer(rawReceipt: string): Promise<
 
   const data = await executeSubsquidQuery<{ secretBallotRecords: IndexedSecretBallot[] }>(
     query,
-    { token: normalized, raw: clean }
+    { token: normalized, raw: withoutPrefix }
   );
 
   const secretBallot = data?.secretBallotRecords?.[0] || null;
@@ -1285,11 +1327,53 @@ export async function fetchEventsByExtrinsicOrBlock(params: {
       voteRecords: IndexedVoteRecord[];
     }>(query, { txHash });
 
+    const anonymizedSecretBallots = await Promise.all(
+      (data?.secretBallotRecords || []).map(async (b) => {
+        if (!b.referendum) return b;
+        const optIn = isPublicTransparencyOptIn(b.referendum.haoId);
+        const docketId = formatReferendumDocketId(b.referendum.haoId, b.referendum.referendumId);
+        const docketHash = await computeReferendumDocketHash(
+          b.referendum.referendumId,
+          b.referendum.title
+        );
+        return {
+          ...b,
+          referendum: {
+            ...b.referendum,
+            docketId,
+            docketHash,
+            isAnonymized: !optIn,
+            title: optIn
+              ? b.referendum.title
+              : formatShieldedReferendumTitle(
+                  b.referendum.haoId,
+                  b.referendum.referendumId,
+                  b.referendum.trackId
+                ),
+          },
+        };
+      })
+    );
+
+    const anonymizedPublicVotes = (data?.voteRecords || []).map((v) => {
+      if (!v.referendum) return v;
+      const optIn = isPublicTransparencyOptIn(v.referendum.haoId);
+      return {
+        ...v,
+        referendum: {
+          ...v.referendum,
+          title: optIn
+            ? v.referendum.title
+            : formatShieldedReferendumTitle(v.referendum.haoId, v.referendum.referendumId, 1),
+        },
+      };
+    });
+
     return {
       stateEvents: (data?.stateChangeEvents || []).map(anonymizeStateChangeEvent),
       anchoredRecords: data?.anchoredRecords || [],
-      secretBallots: data?.secretBallotRecords || [],
-      publicVotes: data?.voteRecords || [],
+      secretBallots: anonymizedSecretBallots,
+      publicVotes: anonymizedPublicVotes,
     };
   }
 
@@ -1374,11 +1458,53 @@ export async function fetchEventsByExtrinsicOrBlock(params: {
       voteRecords: IndexedVoteRecord[];
     }>(query, { blockNumber: params.blockNumber });
 
+    const anonymizedSecretBallots = await Promise.all(
+      (data?.secretBallotRecords || []).map(async (b) => {
+        if (!b.referendum) return b;
+        const optIn = isPublicTransparencyOptIn(b.referendum.haoId);
+        const docketId = formatReferendumDocketId(b.referendum.haoId, b.referendum.referendumId);
+        const docketHash = await computeReferendumDocketHash(
+          b.referendum.referendumId,
+          b.referendum.title
+        );
+        return {
+          ...b,
+          referendum: {
+            ...b.referendum,
+            docketId,
+            docketHash,
+            isAnonymized: !optIn,
+            title: optIn
+              ? b.referendum.title
+              : formatShieldedReferendumTitle(
+                  b.referendum.haoId,
+                  b.referendum.referendumId,
+                  b.referendum.trackId
+                ),
+          },
+        };
+      })
+    );
+
+    const anonymizedPublicVotes = (data?.voteRecords || []).map((v) => {
+      if (!v.referendum) return v;
+      const optIn = isPublicTransparencyOptIn(v.referendum.haoId);
+      return {
+        ...v,
+        referendum: {
+          ...v.referendum,
+          title: optIn
+            ? v.referendum.title
+            : formatShieldedReferendumTitle(v.referendum.haoId, v.referendum.referendumId, 1),
+        },
+      };
+    });
+
     return {
       stateEvents: (data?.stateChangeEvents || []).map(anonymizeStateChangeEvent),
       anchoredRecords: data?.anchoredRecords || [],
-      secretBallots: data?.secretBallotRecords || [],
-      publicVotes: data?.voteRecords || [],
+      secretBallots: anonymizedSecretBallots,
+      publicVotes: anonymizedPublicVotes,
     };
   }
 

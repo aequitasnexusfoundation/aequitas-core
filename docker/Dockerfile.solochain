@@ -11,12 +11,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /data /chainspecs
+RUN groupadd --system --gid 10001 anf && \
+    useradd --system --uid 10001 --gid anf --home-dir /data --shell /usr/sbin/nologin anf && \
+    mkdir -p /data /chainspecs && \
+    chown -R anf:anf /data
 
 COPY protocol/bin/solochain-node /usr/local/bin/solochain-node
 COPY protocol/chainspecs /chainspecs
-RUN chmod +x /usr/local/bin/solochain-node
+RUN chmod 755 /usr/local/bin/solochain-node
 
+USER anf
 EXPOSE 9944 30333
 VOLUME ["/data"]
 WORKDIR /data

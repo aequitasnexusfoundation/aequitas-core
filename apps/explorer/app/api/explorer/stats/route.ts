@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import {
   fetchExplorerOverview,
   checkRateLimit,
+  getTrustedClientIp,
   clampPagination,
 } from '@/lib/indexer/explorerGraphql';
 import { getCurrentChainBlockNumber } from '@aequitas-nexus-foundation/sdk';
 
 export async function GET(request: Request) {
-  const clientIp = request.headers.get('x-forwarded-for') || '127.0.0.1';
+  const clientIp = getTrustedClientIp(request);
   const rate = checkRateLimit(`stats:${clientIp}`, 120, 60_000);
   if (!rate.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
