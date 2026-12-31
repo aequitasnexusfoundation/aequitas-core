@@ -8,11 +8,10 @@ terraform {
     }
   }
 
-  # Optional: uncomment to store Terraform state in a private GCS bucket (~$0.00/mo)
-  # backend "gcs" {
-  #   bucket = "hao-gov-tf-state"
-  #   prefix = "solochain-stack"
-  # }
+  backend "gcs" {
+    bucket = "anf-ledger-prod-tfstate"
+    prefix = "aequitas-core"
+  }
 }
 
 provider "google" {

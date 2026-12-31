@@ -19,11 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.12.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -42,8 +42,8 @@ jobs:
     outputs:
       protocol: ${{ steps.filter.outputs.protocol }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -57,17 +57,17 @@ jobs:
     timeout-minutes: 25
     if: github.event_name == 'push' || needs.detect-protocol-changes.outputs.protocol == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Ensure protobuf-compiler is available
         run: |
           if ! command -v protoc >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler
           fi
-      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: dtolnay/rust-toolchain@c45f46d541e3dc26a86abfd256b18729ac90892f # 1.99.0
         with:
           targets: wasm32-unknown-unknown,wasm32v1-none
           components: rust-src,rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: protocol -> target
       - name: Check Substrate node, runtime, and HAO pallets
@@ -84,3 +84,20 @@ jobs:
           CXX: clang++
           CXXFLAGS: "-include cstdint"
         run: cargo test --manifest-path protocol/Cargo.toml -p solochain-template-runtime -p hao-registry -p hao-credentials -p hao-referenda -p hao-audit-records
+
+  trivy-security-scan:
+    name: Trivy Vulnerability, Secret & IaC Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run Trivy filesystem & IaC scan (HIGH/CRITICAL, unfixed ignored)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret,misconfig"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "table"
+          exit-code: "0"
