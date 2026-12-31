@@ -84,6 +84,13 @@ jobs:
           CXX: clang++
           CXXFLAGS: "-include cstdint"
         run: cargo test --manifest-path protocol/Cargo.toml -p solochain-template-runtime -p hao-registry -p hao-credentials -p hao-referenda -p hao-audit-records
+      - name: Check Runtime Benchmarks Feature
+        env:
+          SKIP_WASM_BUILD: "1"
+          CC: clang
+          CXX: clang++
+          CXXFLAGS: "-include cstdint"
+        run: cargo check --manifest-path protocol/Cargo.toml --features runtime-benchmarks -p solochain-template-runtime
 
   trivy-security-scan:
     name: Trivy Vulnerability, Secret & IaC Scan

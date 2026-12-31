@@ -7,6 +7,7 @@ description = "HAO Protocol - Immutable On-Chain Audit Records & Document Anchor
 [dependencies]
 codec = { features = ["derive", "max-encoded-len"], workspace = true }
 scale-info = { features = ["derive"], workspace = true }
+frame-benchmarking = { workspace = true, optional = true }
 frame-support = { workspace = true }
 frame-system = { workspace = true }
 sp-runtime = { workspace = true }
@@ -16,11 +17,13 @@ default = ["std"]
 std = [
     "codec/std",
     "scale-info/std",
+    "frame-benchmarking?/std",
     "frame-support/std",
     "frame-system/std",
     "sp-runtime/std",
 ]
 runtime-benchmarks = [
+    "frame-benchmarking/runtime-benchmarks",
     "frame-support/runtime-benchmarks",
     "frame-system/runtime-benchmarks",
 ]

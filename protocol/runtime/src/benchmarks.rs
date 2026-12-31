@@ -30,4 +30,10 @@ frame_benchmarking::define_benchmarks!(
 	[pallet_balances, Balances]
 	[pallet_timestamp, Timestamp]
 	[pallet_sudo, Sudo]
+	[pallet_multisig, Multisig]
+	[pallet_proxy, Proxy]
+	[pallet_hao_registry, HaoRegistry]
+	[pallet_hao_credentials, HaoCredentials]
+	[pallet_hao_referenda, HaoReferenda]
+	[pallet_hao_audit_records, HaoAuditRecords]
 );

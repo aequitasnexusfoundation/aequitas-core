@@ -7,6 +7,9 @@
 
 pub use pallet::*;
 
+#[cfg(feature = "runtime-benchmarks")]
+pub mod benchmarking;
+
 #[frame_support::pallet]
 pub mod pallet {
     use codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
@@ -27,6 +30,8 @@ pub mod pallet {
         fn hao_exists(hao_id: u32) -> bool;
         fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool;
         fn total_parcels(hao_id: u32) -> Option<u32>;
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_hao_for_benchmark(hao_id: u32, admin: &AccountId, total_parcels: u32);
     }
 
     impl<AccountId> HaoAdminChecker<AccountId> for () {
@@ -39,6 +44,8 @@ pub mod pallet {
         fn total_parcels(_hao_id: u32) -> Option<u32> {
             None
         }
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_hao_for_benchmark(_hao_id: u32, _admin: &AccountId, _total_parcels: u32) {}
     }
 
     /// Loose-coupling trait deriving on-chain voting eligibility and weight from `hao-credentials` + `Parcels`.
@@ -48,6 +55,8 @@ pub mod pallet {
         /// Returns the deduplicated sum of `PropertyParcel.voting_weight` across all `ParcelStatus::Active`
         /// parcels for which `account` holds an active `Member` or `Voter` credential in `hao_id`.
         fn member_voting_weight(account: &AccountId, hao_id: u32) -> u64;
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_voter_for_benchmark(hao_id: u32, voter: &AccountId, weight: u32);
     }
 
     impl<AccountId> VoterWeightProvider<AccountId> for () {
@@ -57,6 +66,8 @@ pub mod pallet {
         fn member_voting_weight(_account: &AccountId, _hao_id: u32) -> u64 {
             0
         }
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_voter_for_benchmark(_hao_id: u32, _voter: &AccountId, _weight: u32) {}
     }
 
     /// Weight functions needed for `pallet_hao_referenda`.

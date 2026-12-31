@@ -258,7 +258,7 @@ impl pallet_proxy::Config for Runtime {
 /// Configure the HAO Registry pallet.
 impl pallet_hao_registry::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
-	type WeightInfo = pallet_hao_registry::SubstrateWeight<Runtime>;
+	type WeightInfo = crate::weights::pallet_hao_registry::WeightInfo<Runtime>;
 }
 
 /// Shared adapter verifying HOA existence, `sys_hao_admin` authority, and `total_parcels`
@@ -273,6 +273,11 @@ impl pallet_hao_credentials::HaoAdminChecker<AccountId> for HaoRegistryAdminChec
 	fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool {
 		pallet_hao_registry::Associations::<Runtime>::get(hao_id)
 			.map_or(false, |info| &info.sys_hao_admin == account)
+	}
+
+	#[cfg(feature = "runtime-benchmarks")]
+	fn seed_hao_for_benchmark(hao_id: u32, admin: &AccountId) {
+		seed_runtime_hao(hao_id, admin, 500);
 	}
 }
 
@@ -289,6 +294,11 @@ impl pallet_hao_referenda::HaoAdminChecker<AccountId> for HaoRegistryAdminChecke
 	fn total_parcels(hao_id: u32) -> Option<u32> {
 		pallet_hao_registry::Associations::<Runtime>::get(hao_id).map(|info| info.total_parcels)
 	}
+
+	#[cfg(feature = "runtime-benchmarks")]
+	fn seed_hao_for_benchmark(hao_id: u32, admin: &AccountId, total_parcels: u32) {
+		seed_runtime_hao(hao_id, admin, total_parcels);
+	}
 }
 
 impl pallet_hao_audit_records::HaoAdminChecker<AccountId> for HaoRegistryAdminChecker {
@@ -300,13 +310,38 @@ impl pallet_hao_audit_records::HaoAdminChecker<AccountId> for HaoRegistryAdminCh
 		pallet_hao_registry::Associations::<Runtime>::get(hao_id)
 			.map_or(false, |info| &info.sys_hao_admin == account)
 	}
+
+	#[cfg(feature = "runtime-benchmarks")]
+	fn seed_hao_for_benchmark(hao_id: u32, admin: &AccountId) {
+		seed_runtime_hao(hao_id, admin, 500);
+	}
+}
+
+#[cfg(feature = "runtime-benchmarks")]
+fn seed_runtime_hao(hao_id: u32, admin: &AccountId, total_parcels: u32) {
+	let mut name = frame_support::BoundedVec::<u8, ConstU32<64>>::default();
+	let _ = name.try_push(b'H');
+	pallet_hao_registry::Associations::<Runtime>::insert(
+		hao_id,
+		pallet_hao_registry::AssociationInfo {
+			hao_id,
+			name,
+			jurisdiction: pallet_hao_registry::JurisdictionTag::FloridaCh720,
+			bylaws_hash: [1u8; 32],
+			ccr_hash: [2u8; 32],
+			total_parcels,
+			created_at: 1,
+			creator: admin.clone(),
+			sys_hao_admin: admin.clone(),
+		},
+	);
 }
 
 /// Configure the HAO Credentials pallet.
 impl pallet_hao_credentials::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type AdminChecker = HaoRegistryAdminChecker;
-	type WeightInfo = pallet_hao_credentials::SubstrateWeight<Runtime>;
+	type WeightInfo = crate::weights::pallet_hao_credentials::WeightInfo<Runtime>;
 }
 
 /// Derives on-chain voting eligibility and weight from `pallet_hao_credentials` + `Parcels`.
@@ -361,6 +396,37 @@ impl pallet_hao_referenda::VoterWeightProvider<AccountId> for HaoVoterWeightProv
 
 		total_weight
 	}
+
+	#[cfg(feature = "runtime-benchmarks")]
+	fn seed_voter_for_benchmark(hao_id: u32, voter: &AccountId, weight: u32) {
+		pallet_hao_credentials::Parcels::<Runtime>::insert(
+			hao_id,
+			1u64,
+			pallet_hao_credentials::PropertyParcel {
+				parcel_id: 1,
+				hao_id,
+				parcel_hash: [3u8; 32],
+				voting_weight: weight,
+				status: pallet_hao_credentials::ParcelStatus::Active,
+				updated_at: 1,
+			},
+		);
+		let cred = pallet_hao_credentials::SoulboundCredential {
+			credential_id: 1,
+			hao_id,
+			holder: voter.clone(),
+			parcel_id: 1,
+			role: pallet_hao_credentials::CredentialRole::Member,
+			voting_weight: weight,
+			issued_at: 1,
+			expires_at: None,
+			is_revoked: false,
+		};
+		pallet_hao_credentials::Credentials::<Runtime>::insert(1u64, cred.clone());
+		pallet_hao_credentials::CredentialsByHolder::<Runtime>::mutate(voter, |vec| {
+			let _ = vec.try_push(cred);
+		});
+	}
 }
 
 /// Configure the HAO Referenda pallet.
@@ -368,14 +434,14 @@ impl pallet_hao_referenda::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type AdminChecker = HaoRegistryAdminChecker;
 	type VoterWeightProvider = HaoVoterWeightProvider;
-	type WeightInfo = pallet_hao_referenda::SubstrateWeight<Runtime>;
+	type WeightInfo = crate::weights::pallet_hao_referenda::WeightInfo<Runtime>;
 }
 
 /// Configure the HAO Audit Records pallet.
 impl pallet_hao_audit_records::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type AdminChecker = HaoRegistryAdminChecker;
-	type WeightInfo = pallet_hao_audit_records::SubstrateWeight<Runtime>;
+	type WeightInfo = crate::weights::pallet_hao_audit_records::WeightInfo<Runtime>;
 }
 
 

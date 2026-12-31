@@ -7,6 +7,9 @@
 
 pub use pallet::*;
 
+#[cfg(feature = "runtime-benchmarks")]
+pub mod benchmarking;
+
 #[frame_support::pallet]
 pub mod pallet {
     use codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
@@ -21,6 +24,8 @@ pub mod pallet {
     pub trait HaoAdminChecker<AccountId> {
         fn hao_exists(hao_id: u32) -> bool;
         fn is_hao_admin(account: &AccountId, hao_id: u32) -> bool;
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_hao_for_benchmark(hao_id: u32, admin: &AccountId);
     }
 
     impl<AccountId> HaoAdminChecker<AccountId> for () {
@@ -30,6 +35,8 @@ pub mod pallet {
         fn is_hao_admin(_account: &AccountId, _hao_id: u32) -> bool {
             false
         }
+        #[cfg(feature = "runtime-benchmarks")]
+        fn seed_hao_for_benchmark(_hao_id: u32, _admin: &AccountId) {}
     }
 
     /// Weight functions needed for `pallet_hao_audit_records`.
