@@ -158,7 +158,6 @@ trap 'rm -f "${NGINX_GLOBAL_CONF}" "${NGINX_SITE_CONF}"' EXIT
 cat << 'EOF' > "${NGINX_GLOBAL_CONF}"
 # Aequitas Nexus Foundation — Hardened Global HTTP Directives (Cloudflare Option 3A)
 server_tokens off;
-map_hash_bucket_size 128;
 
 # Restore real client IP strictly from Cloudflare proxy CIDRs
 set_real_ip_from 173.245.48.0/20;

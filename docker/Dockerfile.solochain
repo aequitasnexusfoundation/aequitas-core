@@ -18,7 +18,7 @@ RUN groupadd --system --gid 10001 anf && \
 
 COPY protocol/bin/solochain-node /usr/local/bin/solochain-node
 COPY protocol/chainspecs /chainspecs
-RUN chmod 755 /usr/local/bin/solochain-node
+RUN chmod 755 /usr/local/bin/solochain-node && chmod -R a+rX /chainspecs
 
 USER anf
 EXPOSE 9944 30333
