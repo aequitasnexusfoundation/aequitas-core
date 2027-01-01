@@ -1,6 +1,25 @@
-# Require Foundation maintainer review for consensus runtime, releases, and infrastructure
-/protocol/              @aequitasnexusfoundation @barney564015
-/runtime-releases.json  @aequitasnexusfoundation @barney564015
-/infra/                 @aequitasnexusfoundation @barney564015
-/docker/                @aequitasnexusfoundation @barney564015
-/.github/               @aequitasnexusfoundation @barney564015
+# Aequitas Nexus Foundation — Code Owners
+# Every pull request into `main` or `qa` requires review from a core maintainer.
+# Once converted to a GitHub Organization, replace individual handles with
+# `@aequitasnexusfoundation/core-maintainers` and `@aequitasnexusfoundation/security`.
+
+# Default catch-all owner for all repository files
+*                        @aequitasnexusfoundation @barney564015
+
+# Consensus runtime, custom HAO pallets, weights, benchmarks & release manifest
+/protocol/               @aequitasnexusfoundation @barney564015
+/runtime-releases.json   @aequitasnexusfoundation @barney564015
+
+# Public npm SDK (@aequitas-nexus-foundation/sdk)
+/packages/sdk/           @aequitasnexusfoundation @barney564015
+
+# Civic Explorer & Subsquid Indexer
+/apps/explorer/          @aequitasnexusfoundation @barney564015
+/apps/indexer/           @aequitasnexusfoundation @barney564015
+
+# Infrastructure, containers, deployment scripts & CI/CD workflows
+/infra/                  @aequitasnexusfoundation @barney564015
+/docker/                 @aequitasnexusfoundation @barney564015
+/scripts/                @aequitasnexusfoundation @barney564015
+/.github/                @aequitasnexusfoundation @barney564015
+/SECURITY.md             @aequitasnexusfoundation @barney564015

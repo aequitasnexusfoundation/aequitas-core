@@ -1,0 +1,71 @@
+# Automated Dependency & Security Updates (Dependabot)
+# Grouped weekly PRs targeting `qa` so updates are validated before promotion to `main`.
+
+version: 2
+updates:
+  # Keep SHA-pinned GitHub Actions up to date automatically
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "qa"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "github-actions"
+
+  # pnpm workspace (SDK, Subsquid Indexer, Civic Explorer)
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "qa"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "javascript"
+
+  # Substrate Rust workspace (protocol/)
+  - package-ecosystem: "cargo"
+    directory: "/protocol"
+    target-branch: "qa"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 3
+    groups:
+      rust-patch:
+        update-types:
+          - "patch"
+    labels:
+      - "dependencies"
+      - "rust"
+
+  # Docker base images (Dockerfile.explorer + docker/)
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/docker"
+    target-branch: "qa"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "docker"

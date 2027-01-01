@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/aequitasnexusfoundation/aequitas-core/security/advisories/new
+    about: Privately report security vulnerabilities to the Aequitas Nexus Foundation (do not open a public issue).
+  - name: Security Policy
+    url: https://github.com/aequitasnexusfoundation/aequitas-core/blob/main/SECURITY.md
+    about: View supported versions, disclosure timelines, and safe-harbor policy.

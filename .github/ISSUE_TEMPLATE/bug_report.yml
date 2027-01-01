@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a non-security bug in aequitas-core (for security vulnerabilities, use Private Vulnerability Reporting)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security Note:** If this issue is a security vulnerability, **do not open a public issue**. Please report it privately via the [Security Advisories tab](https://github.com/aequitasnexusfoundation/aequitas-core/security/advisories/new).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Substrate Protocol / Pallets (`protocol/`)
+        - TypeScript SDK (`@aequitas-nexus-foundation/sdk`)
+        - Civic Explorer (`apps/explorer`)
+        - Subsquid Indexer / GraphQL (`apps/indexer`)
+        - Infrastructure / Scripts (`infra/`, `docker/`, `scripts/`)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of the bug and expected vs. actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Environment
+      placeholder: "e.g., specVersion 105, SDK v2.0.1, QA or Mainnet"
