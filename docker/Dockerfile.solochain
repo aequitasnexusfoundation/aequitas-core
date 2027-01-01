@@ -2,7 +2,7 @@
 # WARNING: Do NOT overwrite protocol/bin/solochain-node with a different genesis runtime
 # after mainnet launch. Use forkless on-chain WASM upgrades (scripts/upgrade-wasm.sh).
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
