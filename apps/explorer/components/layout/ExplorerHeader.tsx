@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { usePolkadotRpc } from '@/lib/rpc/PolkadotRpcContext';
 import { UniversalSearchBar } from '@/components/search/UniversalSearchBar';
+import { UniversalShield } from '@/components/brand/UniversalShield';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Chain Info', icon: ShieldCheck },
@@ -123,9 +124,7 @@ export function ExplorerHeader() {
             href="/"
             className="flex items-center gap-2.5 min-h-[40px] focus-visible:outline-2 focus-visible:outline-brand rounded-lg"
           >
-            <div className="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shadow-sm">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </div>
+            <UniversalShield size={38} />
             <div>
               <div className="text-base font-extrabold tracking-tight text-text-primary leading-tight">
                 Aequitas Nexus <span className="text-brand">Explorer</span>

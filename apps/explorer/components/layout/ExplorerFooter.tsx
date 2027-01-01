@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, ExternalLink, Lock, Scale } from 'lucide-react';
+import { ExternalLink, Lock, Scale } from 'lucide-react';
+import { UniversalShield } from '@/components/brand/UniversalShield';
 
 export function ExplorerFooter() {
   const foundationSiteUrl =
@@ -14,7 +15,7 @@ export function ExplorerFooter() {
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
         <div>
           <div className="flex items-center gap-2 font-bold text-text-primary mb-2">
-            <ShieldCheck className="w-5 h-5 text-brand" aria-hidden="true" />
+            <UniversalShield size={24} />
             <span>Aequitas Nexus Foundation</span>
           </div>
           <p className="text-xs leading-relaxed text-text-secondary">

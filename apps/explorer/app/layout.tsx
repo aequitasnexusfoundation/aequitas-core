@@ -9,6 +9,14 @@ export const metadata: Metadata = {
   title: 'Aequitas Nexus Civic Blockchain Explorer | Statutory Audit Portal',
   description:
     'Open-access civic blockchain explorer and zero-trust verification portal for anonymous ballot receipts, SHA-256 statutory documents, HOA governance tracks, and Substrate WASM runtime integrity.',
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: '32x32' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  },
   robots: {
     index: false,
     follow: false,
