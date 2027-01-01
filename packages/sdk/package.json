@@ -40,7 +40,7 @@
     "@polkadot/util-crypto": "^14.0.3"
   },
   "devDependencies": {
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.6.3"
   }
 }
